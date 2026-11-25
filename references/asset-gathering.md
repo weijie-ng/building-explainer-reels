@@ -2,7 +2,7 @@
 
 How every shot gets its visual (SKILL.md, "Asset gathering", and Workflow step 4). Read it before gathering anything. The verifier checks the choices and the asset log against this file (D4, C7).
 
-Every shot gets its visual this way, except the diagram, the map, the timeline and the end card. Those are not a way around it: use the diagram only for the one chain of links, the map once, and the timeline once, just before the end card. Gathering has two parts: a search that always runs in full, then a choice that takes judgment.
+Every shot gets its visual this way, except the diagram, the map, the timeline and the end card. Those are not a way around it: use the diagram only for the one chain of links, the map once, and the timeline once, just before the end card. Social shots are the other exception: their files (profile pictures, post images, cover frames and the saved records) come from the chatter sweep at Workflow step 2 and are logged in facts.md's chatter table, not the asset log (`references/social-chatter.md`). Gathering has two parts: a search that always runs in full, then a choice that takes judgment.
 
 **1. Search every place, for every shot.** Before choosing, look in all four places and note what each gave:
 - **A. Cited articles.** Each article's lead image (og:image) and its inline photos or charts. A page-text fetch lists the page's image URLs.
@@ -73,4 +73,5 @@ How the work is split depends on the platform:
 - **Ask for the file, not the capture.** When the browser is a separate agent or worker, it may take the screenshot for its own checking and send back only a text description, because files flow into it by default, not back out. So every screenshot request names the deliverable: the image file itself, returned to your workspace (or saved to the platform's shared file storage) under a filename you give, cropped to what the shot must show. A description of the page is not a screenshot. When the reply comes back, check the file exists and look at it before logging it.
 - **Before relying on the browser**, test it once with one such file request on any page. If it returns no file, ask again more explicitly (as a file or artifact, or saved to shared storage under a name), and try any other route the platform offers (an element or full-page capture, or a page saved as PDF and rendered to PNG) before giving up.
 - **If no agent has a live browser**, ask the user for the screenshots.
+- **Facebook and Instagram posts** come from Muse's internal tooling, as data with no screenshots. The chatter sweep saves each post's record and media as files (`references/social-chatter.md`).
 - **The end-card pointer needs no browser.** It is a link preview the build draws. `scripts/fetch_preview.py <article url>` reads the page's own metadata and downloads its share image with a plain fetch (SKILL.md, "End card").

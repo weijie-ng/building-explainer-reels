@@ -1,6 +1,6 @@
 # Building explainer reels
 
-An agent skill that builds short investigative explainer reels: vertical videos under a minute that make one argument about a contested or developing story, with every key claim checkable on screen.
+An agent skill that builds short investigative explainer reels: vertical videos, under a minute by default, that make one argument about a contested or developing story, with every key claim checkable on screen.
 
 Give it a topic or a few article links and the agent writes a facts sheet and a script, gathers real evidence for each shot, builds the reel with the scripts in this repo, and hands it to an independent verifier before delivering it. It can also review an existing reel against the same rules.
 
@@ -8,9 +8,9 @@ The skill was written for Muse, an agent platform that can also generate AI imag
 
 ## What a reel looks like
 
-- 720×1280 at 30 fps, h264 + AAC 48 kHz stereo, under 60 seconds by default.
+- 720×1280 at 30 fps, h264 + AAC 48 kHz stereo, under 60 seconds by default, or up to 2 minutes with a "What people are saying" section.
 - An AI voiceover with no presenter, and burned-in captions revealed word by word as they're spoken.
-- A hook in the first 7 seconds that states the story and asks the question the reel answers. Then one chain of cause and effect, what's confirmed next to what isn't, and an end card that answers the hook's question and links to the full article.
+- A hook in the first 7 seconds that states the story and asks the question the reel answers. Then one chain of cause and effect, what's confirmed next to what isn't, what people on Facebook and Instagram are saying when the story has a clear reaction or rumours worth naming, and an end card that answers the hook's question and links to the full article.
 - Real receipts as evidence: screenshots, an outlet's own photos, and real clips shown as the posts they are. AI images and video appear only as labelled illustration, never as evidence.
 - False or unverified material always carries a DISINFORMATION POST tag.
 
@@ -28,7 +28,7 @@ The agent confirms the topic, length and tone first, and asks whether you want t
 
 Every build goes through these steps (the full workflow is in SKILL.md):
 
-1. **Facts sheet.** `facts.md` lists every claim with its status, source and denial.
+1. **Facts sheet.** `facts.md` lists every claim with its status, source and denial, and the Facebook and Instagram posts a sweep for rumours and reactions found.
 2. **Script.** About 130–140 words, checked line by line against the facts sheet.
 3. **Assets.** A visual for every shot: a real find first, AI when the real finds can't carry the line.
 4. **Manifest and dry run.** The dry run checks timing, headlines, the story's spine and whether the reel plays as video or as a slideshow.
@@ -55,7 +55,7 @@ The build scripts run on Unix (`python3 scripts/...`) and need:
 | faster-whisper (or openai-whisper) | times every caption word to the voice. `REEL_WHISPER_MODEL` picks the model (default `small.en`) |
 | A TTS command | default `/opt/hatch/bin/tts`, Muse's. Override with `--tts` or `REEL_TTS` |
 | DejaVu fonts | default `/usr/share/fonts/truetype/dejavu`. Override with `REEL_FONT_DIR` |
-| A CJK font | only for Chinese, Japanese or Korean text on the end card. Set `REEL_CJK_FONT` (and `REEL_CJK_BOLD_FONT`) |
+| A CJK font | only for Chinese, Japanese or Korean text on the end card or in a social post's name. Set `REEL_CJK_FONT` (and `REEL_CJK_BOLD_FONT`) |
 
 Before rendering anything, the build names whatever is missing.
 
@@ -96,9 +96,14 @@ The other scripts:
 | Path | What it holds |
 |---|---|
 | `SKILL.md` | the skill: reporting structure, tone and sourcing, visual spec, workflow and verification gate |
-| `references/` | detail the agent reads at the step that needs it: asset gathering, AI video, the end card, the story background, diagrams and clips, the verification checklist, the reference format and two case studies |
+| `references/` | detail the agent reads at the step that needs it: the chatter sweep, asset gathering, AI video, the end card, the story background, diagrams and clips, the verification checklist, the reference format and two case studies |
 | `scripts/` | the build (`build_reel.py` and its `reel_*.py` modules) and the standalone checks above |
-| `examples/sample-manifest.json` | a manifest showing each kind of shot: clips, images, the four statement shots (a highlighted screenshot, a quote shot, claim vs denial, the denial on the chain), the diagram, a stat, the timeline and the end card |
+| `assets/` | the Facebook and Instagram icons the social shots draw (`assets/icons/`) |
+| `examples/sample-manifest.json` | a manifest showing each kind of shot: clips, images, the four statement shots (a highlighted screenshot, a quote shot, claim vs denial, the denial on the chain), the diagram, a stat, social shots, the timeline and the end card |
+
+## Credits
+
+The platform icons in `assets/icons/` come from Wikimedia Commons: `facebook.png` from "2023 Facebook icon.svg", and `instagram.png` from "Instagram Glyph Gradient RGB logo.svg", which Commons took from Meta's brand resources. Both are in the public domain, and both are trademarks of Meta. The build uses them unaltered (scaled only), only on social cards, and only for the post's own platform.
 
 ## Limits
 

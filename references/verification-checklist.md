@@ -54,7 +54,7 @@ Inspect the images themselves; do not infer them from the commands' output.
 
 ## B. Technical items
 
-- [ ] **B1 Duration**: within the agreed length (default under 60s), and matches the shot list's total (`shot_list.json` in the workdir) within 0.1s. The video stream is not shorter than the audio. If the loop-back narration takes it over the limit, it is an accepted trade-off only when the loop-back is already in its shortened form and the delivery notes say so.
+- [ ] **B1 Duration**: within the agreed length (default under 60s; up to 2 minutes with the "What people are saying" section), and matches the shot list's total (`shot_list.json` in the workdir) within 0.1s. The video stream is not shorter than the audio. If the loop-back narration takes it over the limit, it is an accepted trade-off only when the loop-back is already in its shortened form and the delivery notes say so.
 - [ ] **B2 Specs**: 720×1280, h264, AAC 48 kHz stereo.
 - [ ] **B3 Loudness**: integrated loudness between −15.5 and −13.5 LUFS (target −14).
 - [ ] **B4 Silence and word cuts**: no gap over 0.3s except the final 0.5s. No agent can hear the audio, so measure word cuts: in the build workdir, every trimmed narration file `sceneN.wav` must start and end in silence, with the first and last 20ms below −45 dBFS RMS (commands in A). FAIL with the file and level if either edge is louder; speech at the edge means a word was clipped. Report that a human listen-through is still needed, because a word dropped inside a line by TTS cannot be measured this way.
@@ -73,7 +73,7 @@ Inspect the images themselves; do not infer them from the commands' output.
 ## C. Editorial items (check against facts.md)
 
 - [ ] **C1 Tags**: the only tag on screen is DISINFORMATION POST, and only on false or unverified material. FAIL if any status tag appears (CONFIRMED, STATED BY, ESTIMATE, UNCONFIRMED, DISPUTED, ALLEGED, DENIED or similar), or if a headline states a claim more strongly than the status facts.md gives it.
-- [ ] **C2 Confirmed vs not**: each claim's counterpart (denial, confirmed figure, company statement) appears in the same beat; no confirmed fact and unconfirmed claim are merged into one statement.
+- [ ] **C2 Confirmed vs not**: each claim's counterpart (denial, confirmed figure, company statement) appears in the same beat; no confirmed fact and unconfirmed claim are merged into one statement. The one exception: an unchecked rumour in the chatter section may stand alone (C18 checks it is never stated as fact, and that a debunked one is said to be false).
 - [ ] **C3 False or unverified material**: every appearance of an image that is itself false or unverified carries its tag; none opens the reel, appears on the end card, or sits under a true line. The one exception is the claim in claim vs denial: it may sit under the true denial line, and must dim and take the ✗ as the denial lands.
 - [ ] **C4 Figures and quotes**: each matches facts.md, shows its source on screen, and says what it measures; where sources conflict, the range or disagreement is visible; changing figures carry an "AS OF" label; no invented chart.
 - [ ] **C5 Attribution**: no perpetrator, operator or motive is named unless facts.md shows a source establishing it; comparisons and patterns are labelled as such.
@@ -113,6 +113,17 @@ Inspect the images themselves; do not infer them from the commands' output.
   - the account names drawn on the tiles match those posts exactly;
   - the one label describes the set and doesn't present the tiles as a sourced count.
 - [ ] **C9 Statement shots**: every quoted word (a quote shot's headline, body and key sentence; a highlight's text; claim vs denial's denial; a denial callout on the chain) matches facts.md and its source. A highlight marks only words that are in the screenshot, and covers, removes or alters nothing in it (compare a frame with the source image). A quote shot's photo is real, credited, shows who said it or the place it is about, and is not the false material.
+- [ ] **C18 Social shots** (SKILL.md, "Social shots"; `references/social-chatter.md`): for each social shot, compare a full-size frame of each card with the post's chatter-table row and its record folder (`record.json` and the saved pictures). FAIL each of these, naming the card (account name and shot) or quoting the line:
+  - a profile picture, photo, name, date or words that don't match the row and the record; an excerpt that isn't runs of the post's own words in order, joined by "…", or that changes what it says; a translation that isn't the row's, or that doesn't say what language it is from;
+  - lit words that aren't the post's own;
+  - a platform other than Facebook or Instagram, or a platform icon recoloured, redrawn or used for another platform;
+  - any count on a card (likes, comments, shares, views);
+  - a figure, "most" or "majority" in the section's narration or headlines, other than a figure in a post's own words or a date; "many" for a narrative other than the one the most rows carry;
+  - a claim from the posts narrated without attribution, or an unchecked rumour stated as fact;
+  - a post whose `kind` doesn't match its row, such as a post repeating a claim facts.md marks false or unchecked entered as an opinion, so its shot goes untagged;
+  - a debunked rumour whose falseness isn't said in its beat, or whose FALSE line doesn't name facts.md's debunker;
+  - posts that aren't among the most engaged or the narrative most rows share, or that misrepresent the mix the narratives line records (three angry posts when the rows are mostly calm; one side of two shown without "some");
+  - the section anywhere but after confirmed vs not and before the timeline, or a social shot outside it.
 
 ## D. Visual items
 
@@ -121,7 +132,7 @@ Inspect the images themselves; do not infer them from the commands' output.
 - [ ] **D3 Overlap**: no headline overlaps its image; no caption overlaps the header stack or a shot's content (keep box, diagram node, denial callout, quote panel, claim vs denial, timeline, summary panel); every caption word stays readable against what is behind it.
 - [ ] **D4 Representative visual and asset choice**: every shot has a visual; no shot shows only a headline on plain colour.
   - **Graphics.** FAIL if the reel has more than one diagram beat, one map or one timeline. An AI simulated spread over a world-map backdrop counts as the map only when it names or points at places. FAIL if any of them is used for a shot that isn't a chain of links, a location or the closing sequence of events. FAIL a stat shot that stacks figures about different things (a severity score with a count of firewalls), holds more than three figures, or has a source line that doesn't cover every figure on it.
-  - **Asset log.** Every shot other than the diagram, map, timeline and end card needs a row in facts.md's asset log. FAIL a missing row, a row that doesn't show what each of places A–D gave, or a row with no reason for the choice.
+  - **Asset log.** Every shot other than the diagram, map, timeline, end card and social shots (whose posts are in the chatter table; C18) needs a row in facts.md's asset log. FAIL a missing row, a row that doesn't show what each of places A–D gave, or a row with no reason for the choice.
   - **Choices.** Check each choice against `references/asset-gathering.md`. FAIL any of these, naming the shot:
     - a related real image that is the evidence for its line, replaced by AI or a quote shot. The only exception is the one in C7: a still for a confirmed, undisputed claim, replaced by an AI video;
     - a real image kept although it reads as stock, a reused logo or a repeat of nearby shots, when AI was allowed;
@@ -134,11 +145,11 @@ Inspect the images themselves; do not infer them from the commands' output.
     - the same subject or the same image file in more than two shots, counting every shot (super changes included; a "visual run" is still several shots);
     - an image or AI clip that comes back after other shots;
     - two AI shots with the same subject or near-identical frames.
-- [ ] **D5 Little text**: each shot headline fits in at most two lines (about 40 characters); no paragraph repeats the caption. Besides the headline and caption, a shot shows at most about 25 words of image text (a screenshot cropped to the account name and the claim's one or two lines). FAIL on a whole post, a paragraph, or several posts, and FAIL when two text screenshots are cut back to back. Text on a simulated post or feed (an AI shot) is texture, not image text, and doesn't count toward the 25 words. D3 still applies: every caption word must stay readable over it.
+- [ ] **D5 Little text**: each shot headline fits in at most two lines (about 40 characters); no paragraph repeats the caption. Besides the headline and caption, a shot shows at most about 25 words of image text (a screenshot cropped to the account name and the claim's one or two lines). FAIL on a whole post, a paragraph, or several posts, and FAIL when two text screenshots are cut back to back. Text on a simulated post or feed (an AI shot) is texture, not image text, and doesn't count toward the 25 words. A social shot's posts don't count either: the build holds them to its limits, and C18 checks them. D3 still applies: every caption word must stay readable over it.
 - [ ] **D6 Captions**: one phrase of 2–5 words at a time, at most two lines; bold sans-serif in sentence case (not all caps), about 38px, white with a thick black outline and a soft shadow, no box; centred at the upper middle (top line about y=300, just under the header stack), not the lower third; words appear one by one as spoken, the current word yellow and spoken words white at the same size, and the whole phrase is replaced by the next; no phrase ends on an article, preposition or conjunction, crosses a beat, or opens mid-sentence; the caption words match the narration word for word (figures as written, e.g. "$6.3", "94%"); the end card shows no captions; tags, source labels and headlines are still on screen alongside the captions.
 - [ ] **D7 Statement shots**: each quote shot's headline is in quotation marks, at most 10 words, and the outlet's wording or a verbatim excerpt of it (cuts marked "…"); at most 2 different quotes (one carried on by a super change counts once); each statement is shown once (carried on by a super change at most, never back after other shots); a quote shot that opens the reel is full-bleed and its photo pushes or pans (C14); no claim vs denial in the hook. On every statement shot each line (outlet, date, headline, photo credit, name, body, key sentence, the claim's source line, the denial callout) is readable against what is behind it: FAIL any line lost in a bright or busy area, naming it.
 - [ ] **D8 Diagram and map**: diagram nodes revealed on the narrated words; an AI animation of a finished diagram is used only up to its `clip_end`, and running `scripts/check_ai_animation.py` on it (source diagram, clip) PASSes with `usable_end` at or after that `clip_end` (FAIL any frame in the shot where text is cut, re-rendered, faded or joined by an invented frame or border); with an AI motion clip behind it, the label says "AI MOTION" and the clip shows no words, numbers, people, logos or shapes that could read as an extra node or link, and nothing in it contradicts the chain (C7); if facts.md marks a link as denied or disproved, the ✗ appears on that link when the denial is narrated (no ✗ when no link is denied). The map is AI-generated (Muse), shown once, labelled "AI-GENERATED MAP • SCHEMATIC — NOT TO SCALE", with no text in the generated frames other than post text on a simulated spread (C7 checks that); the places the narration names are recognisable and in the right relative position, nothing invented (countries, cities, routes), and no specific pipeline or transfer route unless a source shows it.
-- [ ] **D9 Label hierarchy**: source labels, AI labels and any disinformation tag are present and readable; the source label is the small muted line just above the headline, and nothing else caption-like (no bar or text block) sits in or right next to the caption band; production notes are not shown.
+- [ ] **D9 Label hierarchy**: source labels, AI labels and any disinformation tag are present and readable (a social shot has a source label only on many voices and two camps; the other forms' cards show their own name and date); the source label is the small muted line just above the headline, and nothing else caption-like (no bar or text block) sits in or right next to the caption band; production notes are not shown.
 - [ ] **D10 End card**: closing line, and a full-story pointer that is the build's link-preview card for an article listed in facts.md. PASS only when all of these hold:
   - its title matches that article's headline word for word (only a trailing site suffix such as " | CNA" removed);
   - its domain matches the article's URL, and its outlet and date match facts.md ("Accessed <date>" only when the page states no publish date);
@@ -158,7 +169,7 @@ Inspect the images themselves; do not infer them from the commands' output.
   - **As a viewer.** Look at the viewer sheet as if scrolling past. FAIL if it reads as a slideshow: most frames share one layout (a headline over a small picture on blurred fill), AI illustrations are flat icons rather than scenes, or nothing on screen acts out what the narration says. Name the frames.
   - **Missed opportunities.** Always list up to five specific missed opportunities, even on a PASS: the shot, what it shows now, and what would carry the line better (a Muse video acting it out, a stat on the figure, related figures in two short stat shots joined into one, a built chain, a tighter crop of the receipt's key line). The builder uses them for the next version.
 - [ ] **D11 One background**: every shot that shows a background (quote shots, claim vs denial, diagrams, the AI map's sea, end card) uses the same blue (11, 74, 168), and blurred fill behind images is tinted with that blue. Sample a background pixel between the story background's shapes in each shot and FAIL on any other background colour. Full-bleed images, full-bleed quote shots and AI clips have no background and are exempt. Then check the story background (SKILL.md, "Background"; `references/background.md`), and FAIL any of these, naming the shot and frame:
-  - a quote shot that isn't full-bleed, claim vs denial, a stat shot without a motion clip, the timeline, the end card or the space around an inset showing flat blue with no story background;
+  - a quote shot that isn't full-bleed, claim vs denial, a social shot, a stat shot without a motion clip, the timeline, the end card or the space around an inset showing flat blue with no story background;
   - a preset that points at a different subject from the story's (for example `pipeline` behind a cyber story), naming the preset and the subject;
   - a background shape that reads as a word, number, logo, face, real platform interface, real place or route, or an extra box or link in the diagram;
   - shapes that suggest a scale the sources don't give;
@@ -191,12 +202,12 @@ Round 1 runs every item. After a FAIL round, the builder fixes, rebuilds and sta
 | What changed | Re-run |
 |--------------|--------|
 | Every round (each rebuild re-renders the whole file) | B1, B2, B3, B4, B6, B7, B9; B8's measured profile; D12's measured part; and every item that FAILed in any earlier round |
-| Narration text of a beat | C2, C5, C12, C13, C16; B5, B10, D6; D3 for the beat's shots; D4 pace and variety; D12 in full; C14 if it is a hook beat; C15 if it is the first or last beat |
-| Headline, source label, yellow words, disinformation tag, a statement shot's fields | C1, C3, C6, C17; D1, D3, D5, D9 for the shot; C9 and D7 if it is a statement shot |
+| Narration text of a beat | C2, C5, C12, C13, C16; B5, B10, D6; D3 for the beat's shots; D4 pace and variety; D12 in full; C14 if it is a hook beat; C15 if it is the first or last beat; C18 if it is a chatter-section beat |
+| Headline, source label, yellow words, disinformation tag, a statement shot's fields, a social shot's posts | C1, C3, C6, C17; D1, D3, D5, D9 for the shot; C9 and D7 if it is a statement shot; C18 if it is a social shot |
 | Image, clip or AI asset swapped or added; asset-log row | C3, C10; C7 if AI; C8 if a real clip; D2, D3, D5, D11 and B8's strips for the shot; D4 in full; D12 in full |
 | Keep box, crop, move, wipe, `clip_start`, `clip_mask` | B8 strips for the shot; D1, D2, D3 for the shot |
-| Shots added, removed, reordered or retimed | B5; B8 jump-back check; C2, C16; D4 pace and variety; D12 in full; C14 and C15 if the first or last beat moved |
-| facts.md | C2, C3, C4, C5, C6, C10, C11, C12; D4 asset log |
+| Shots added, removed, reordered or retimed | B5; B8 jump-back check; C2, C16; D4 pace and variety; D12 in full; C14 and C15 if the first or last beat moved; C18 if a chatter-section beat moved |
+| facts.md | C2, C3, C4, C5, C6, C10, C11, C12, C18; D4 asset log |
 | Diagram, map, timeline or stat | C4, C11; D4 graphics; D8 |
 | End card or its summary panels | B5, C15, D10 |
 | The manifest's `background` | D3 and D11 for every shot that shows it; B8's strips for those shots |
@@ -216,7 +227,7 @@ Run the checklist as four fresh verifiers at once, each with its own items (no i
 |------|-------|
 | 1. Technical and motion | B1–B10 |
 | 2. Script and sources | C1, C2, C4, C5, C6, C10–C13, C15–C17 |
-| 3. On-screen frames | C3, C7–C9, D1–D3, D5–D11 |
+| 3. On-screen frames | C3, C7–C9, C18, D1–D3, D5–D11 |
 | 4. Assets and watchability | C14, D4, D12 |
 
 Each gets the usual inputs plus its item IDs, writes to its own folder (`OUT/lane1/` …), and reports only its items in the section E format. The builder joins the reports into one table without changing any result. In rounds 2 and 3, start only the lanes that have scoped items. If the platform can't run agents in parallel, run the lanes one after another, or all items in one verifier.
