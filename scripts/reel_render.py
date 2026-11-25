@@ -900,6 +900,124 @@ def render_quote(scene, dur):
     return [(frame(t), layer, t) for t in sample_times(dur, events, windows)]
 
 
+# --- claim vs denial ----------------------------------------------------------
+
+VERSUS_PAD = 24              # the denial panel's own padding
+VERSUS_KEY_SIZE, VERSUS_KEY_LH = 40, 54
+VERSUS_KEY_WRAP = 560
+VERSUS_MIN_CLAIM_H = 140
+VERSUS_BADGE = 96
+VERSUS_FIT_ERROR = ("versus: the claim would show under 140px tall; crop it with 'claim.keep' "
+                    "or shorten the key sentence.")
+
+
+def versus_layout(scene):
+    """Where everything of a claim-vs-denial shot sits: dict with tag_bottom (y
+    under the tag, None without 'flagged'), claim (box), crop (the part of the
+    claim image shown, in its pixels), src_lines, src_y, denial (box),
+    outlet_lines, key_lines, key_y and speaker_y (relative to the denial box).
+    Raises ValueError when the claim can't be shown 140px tall."""
+    from PIL import Image, ImageDraw
+    v = scene["versus"]
+    claim, den = v["claim"], v["denial"]
+    d = ImageDraw.Draw(Image.new("RGB", (W, H)))
+    inner = 640 - 2 * VERSUS_PAD
+    outlet_lines = wrap(d, f"{den['outlet']} • {den['date']}", font(MONO_BOLD, 20), inner)
+    key_lines = para_layout(d, "", den["key_sentence"], VERSUS_KEY_SIZE, VERSUS_KEY_WRAP)
+    speaker_lines = wrap(d, f"— {den['speaker']}", font(BOLD, 24), inner)
+    key_y = VERSUS_PAD + 30 * len(outlet_lines) + 10
+    speaker_y = key_y + VERSUS_KEY_LH * len(key_lines) + 12
+    den_h = speaker_y + 34 + 30 * (len(speaker_lines) - 1) + 22
+    den_top = KEEP_BOTTOM - 14 - den_h
+    top = content_top(scene)
+    tag_bottom = None
+    if claim.get("flagged"):
+        tag_bottom = draw_tag(Image.new("RGBA", (W, H)), top, "DISINFORMATION POST", RED,
+                              note=f"flagged by {claim['flagged']}")
+        top = tag_bottom - 4
+    src_lines = wrap(d, claim["source"], font(MONO_BOLD, 18), HEADLINE_WRAP)
+    src_h = 26 * len(src_lines)
+    avail = den_top - 14 - src_h - 10 - top
+    with Image.open(claim["image"]) as im:
+        iw, ih = im.size
+    k = claim.get("keep") or (0, 0, 1, 1)
+    crop = (round(k[0] * iw), round(k[1] * ih), round(k[2] * iw), round(k[3] * ih))
+    cw0, ch0 = crop[2] - crop[0], crop[3] - crop[1]
+    scale = min(640 / cw0, avail / ch0)
+    w, h = round(cw0 * scale), round(ch0 * scale)
+    if h < VERSUS_MIN_CLAIM_H:
+        raise ValueError(VERSUS_FIT_ERROR)
+    x = 40 + (640 - w) // 2
+    box = (x, top, x + w, top + h)
+    return {"tag_bottom": tag_bottom, "claim": box, "crop": crop, "src_lines": src_lines,
+            "src_y": box[3] + 10, "denial": (40, den_top, 680, den_top + den_h),
+            "outlet_lines": outlet_lines, "key_lines": key_lines, "key_y": key_y,
+            "speaker_lines": speaker_lines, "speaker_y": speaker_y}
+
+
+def render_versus(scene, dur):
+    """Stages of a claim-vs-denial shot: the claim under its tag; the denial
+    panel rises in as the denial is spoken and its words light on the voice;
+    then the claim dims and takes a red X."""
+    from PIL import Image, ImageDraw
+    v = scene["versus"]
+    den = v["denial"]
+    L = versus_layout(scene)
+    layer, _ = text_layer(scene)
+    if v["claim"].get("flagged"):
+        draw_tag(layer, content_top(scene), "DISINFORMATION POST", RED,
+                 note=f"flagged by {v['claim']['flagged']}")
+    ld = ImageDraw.Draw(layer)
+    for n, line in enumerate(L["src_lines"]):
+        ld.text((L["claim"][0], L["src_y"] + 26 * n), line, font=font(MONO_BOLD, 18), fill=SOURCE_TEXT,
+                stroke_width=2, stroke_fill=(0, 0, 0, 220))
+    box = L["claim"]
+    with Image.open(v["claim"]["image"]) as im:
+        pic = im.convert("RGB").crop(L["crop"]).resize((box[2] - box[0], box[3] - box[1]), Image.LANCZOS)
+    r = max(1, min(STILL_RADIUS if min(pic.size) >= 300 else STILL_RADIUS_SMALL,
+                   pic.width // 2, pic.height // 2))
+    veil = Image.new("RGBA", pic.size, (0, 0, 0, 120))
+    shape = Image.new("L", (pic.width * 4, pic.height * 4), 0)
+    ImageDraw.Draw(shape).rounded_rectangle([0, 0, shape.width - 1, shape.height - 1], radius=r * 4, fill=255)
+    veil.putalpha(shape.resize(pic.size, Image.LANCZOS).point(lambda a: a * 120 // 255))
+
+    den_box = L["denial"]
+    pw, ph = den_box[2] - den_box[0], den_box[3] - den_box[1]
+    plate = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+    glass(plate, (0, 0, pw, ph), alpha=215)
+    pd = ImageDraw.Draw(plate)
+    for n, line in enumerate(L["outlet_lines"]):
+        pd.text((VERSUS_PAD, VERSUS_PAD + 30 * n), line, font=font(MONO_BOLD, 20), fill=SOURCE_TEXT)
+    for n, line in enumerate(L["speaker_lines"]):
+        pd.text((VERSUS_PAD, L["speaker_y"] + 30 * n), line, font=font(BOLD, 24), fill=(210, 220, 235))
+
+    kt = key_times(scene, den["key_sentence"], dur)
+    first = den["speaker"].split()[:1] or den["key_sentence"].split()[:1]
+    t_den = max(word_time(scene, first[0], kt[0]) - 0.15, 0.0)
+    t_x = kt[-1] + 0.2
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+
+    def frame(t):
+        im = canvas(scene)
+        paste_card(im, pic, box[0], box[1])
+        x = prog(t, t_x, 0.25)
+        if x > 0:
+            lay(im, veil, box[:2], x)
+            dia = round(VERSUS_BADGE * (1.35 - 0.35 * x))
+            badge, bpad = deny_badge(dia)
+            lay(im, badge, (round(cx - dia / 2) - bpad, round(cy - dia / 2) - bpad))
+        q = prog(t, t_den, 0.4)
+        if q > 0:
+            p = plate.copy()
+            draw_para(p, L["key_lines"], VERSUS_PAD, L["key_y"], VERSUS_KEY_SIZE, VERSUS_KEY_LH,
+                      sum(1 for k in kt if k <= t))
+            lay(im, p, (den_box[0], den_box[1] + 50 * (1 - q)), q)
+        return im
+
+    windows = [(t_den, t_den + 0.4), (t_x, t_x + 0.25)]
+    return [(frame(t), layer, t) for t in sample_times(dur, list(kt) + [t_den, t_x], windows)]
+
+
 NODE_STEP, NODE_H = 140, 64
 
 
@@ -2203,6 +2321,8 @@ def render_shot(sh, dur, work, name, warnings):
         return clip_to_video(sh, dur, work, name)
     if sh.get("quote"):
         stages = render_quote(sh, dur)
+    elif sh.get("versus"):
+        stages = render_versus(sh, dur)
     elif sh.get("card"):
         stages = render_card(sh, dur)
     elif sh.get("stat") and sh["stat"].get("motion_clip"):

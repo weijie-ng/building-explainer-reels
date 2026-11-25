@@ -139,6 +139,47 @@ def quote_problems(s, in_hook):
     return problems
 
 
+VERSUS_DENIAL_REQUIRED = ("outlet", "date", "key_sentence", "speaker")
+
+
+def versus_problems(s, in_hook):
+    """Why a shot's 'versus' (a claim against its denial) can't be drawn, as
+    messages (validate adds the scene)."""
+    v = s["versus"]
+    if not isinstance(v, dict) or not isinstance(v.get("claim"), dict)             or not isinstance(v.get("denial"), dict):
+        return ["versus must be an object with 'claim' (image, source, flagged) and 'denial' "
+                "(outlet, date, key_sentence, speaker)."]
+    c, d = v["claim"], v["denial"]
+    problems = []
+    if not c.get("image"):
+        problems.append("versus claim needs 'image': the claim post as a screenshot.")
+    elif not os.path.exists(c["image"]):
+        problems.append(f"versus claim image not found: {c['image']}")
+    if not c.get("source"):
+        problems.append("versus claim needs 'source' (account + date, or outlet + date).")
+    missing = [k for k in VERSUS_DENIAL_REQUIRED if not d.get(k)]
+    if missing:
+        problems.append(f"versus denial needs {', '.join(missing)}.")
+    if "keep" in c:
+        k = c["keep"]
+        if not (isinstance(k, list) and len(k) == 4 and all(0 <= x <= 1 for x in k)
+                and k[0] < k[2] and k[1] < k[3]):
+            problems.append("versus claim 'keep' must be [x0, y0, x1, y1] as fractions of the "
+                            f"image with x0 < x1 and y0 < y1, got {k!r}.")
+    if s.get("material") != "real":
+        problems.append("the claim is a real post; set material to \"real\".")
+    if in_hook:
+        problems.append("claim vs denial never opens the reel: it shows the claim. Open on "
+                        "something that fills the frame.")
+    if s.get("disinformation"):
+        problems.append("put the tag on the claim: versus.claim.flagged, not a shot-level "
+                        "'disinformation'.")
+    others = [k for k in OTHER_VISUALS + ("quote",) if k != "versus" and s.get(k)]
+    if others:
+        problems.append(f"a shot has one visual: versus can't share a shot with {', '.join(others)}.")
+    return problems
+
+
 RETIRED_POINTER_KEYS = ("image", "captured", "headline", "no_screenshot")
 POINTER_REQUIRED = ("outlet", "title", "url", "date")
 POINTER_PHOTO_MIN = 200      # px on the short side: smaller is a thumbnail, not the article's photo
@@ -495,7 +536,10 @@ def validate(scenes, args, man=None):
             if s.get(key) and not os.path.exists(s[key]):
                 errors.append(f"scene {sid}: {key} file not found: {s[key]}")
         for path in (s.get("image"), (s.get("card") or {}).get("image"),
-                     (s.get("quote") or {}).get("image") if isinstance(s.get("quote"), dict) else None):
+                     (s.get("quote") or {}).get("image") if isinstance(s.get("quote"), dict) else None,
+                     ((s.get("versus") or {}).get("claim") or {}).get("image")
+                     if isinstance(s.get("versus"), dict) and isinstance(s["versus"].get("claim"), dict)
+                     else None):
             if path and os.path.exists(path):
                 problem = image_problem(path)
                 if problem:
@@ -532,6 +576,8 @@ def validate(scenes, args, man=None):
                           "'image' on the card (see SKILL.md, Headline cards).")
         if s.get("quote") is not None:
             errors += [f"scene {sid}: {e}" for e in quote_problems(s, i in hook)]
+        if s.get("versus") is not None:
+            errors += [f"scene {sid}: {e}" for e in versus_problems(s, i in hook)]
         if s.get("diagram") and not s["diagram"].get("nodes"):
             errors.append(f"scene {sid}: diagram needs 'nodes'.")
         mc = (s.get("diagram") or {}).get("motion_clip")
@@ -664,6 +710,17 @@ def validate(scenes, args, man=None):
         return os.path.normcase(os.path.realpath(path))
     false_files = {same_file(s[k]) for _, _, _, s in units if s.get("disinformation")
                    for k in ("image", "clip") if s.get(k)}
+    false_files |= {same_file(s["versus"]["claim"]["image"]) for _, _, _, s in units
+                    if isinstance(s.get("versus"), dict) and isinstance(s["versus"].get("claim"), dict)
+                    and s["versus"]["claim"].get("flagged") and s["versus"]["claim"].get("image")}
+    seen = []
+    for i, j, scene, s in units:
+        if isinstance(s.get("versus"), dict):
+            if s["versus"] in seen:
+                errors.append(f"scene {scene.get('id', f'#{i}')}: this versus is used once; it "
+                              "doesn't continue across a cut.")
+            else:
+                seen.append(s["versus"])
     for i, j, scene, s in units:
         photo = (s.get("pointer") or {}).get("photo") if isinstance(s.get("pointer"), dict) else None
         if photo and same_file(photo) in false_files:
@@ -750,6 +807,7 @@ def load_manifest(path):
             resolve(s, key)
         resolve(s.get("card"), "image")
         resolve(s.get("quote"), "image")
+        resolve((s.get("versus") or {}).get("claim"), "image")
         resolve(s.get("pointer"), "photo")
         resolve(s.get("diagram"), "motion_clip")
     return man
