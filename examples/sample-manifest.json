@@ -1,7 +1,7 @@
 {
   "title": "Sample reel (manifest shape)",
   "output": "sample_reel.mp4",
-  "max_duration": 70,
+  "max_duration": 65,
   "music_bed": true,
   "background": {
     "preset": "posts"
@@ -207,39 +207,40 @@
       "section": "details",
       "narration": "But the posts kept spreading. CNA Verify counted about 400 of them.",
       "material": "recreated",
-      "headline": "CNA VERIFY: ABOUT 400 POSTS SPREAD IT",
-      "yellow_words": [
-        "400"
-      ],
-      "stat": {
-        "value": "~400",
-        "label": "posts spreading the claims",
-        "source": "CNA VERIFY • 29 OCT 2026"
-      }
-    },
-    {
-      "id": "verify-quote",
-      "narration": "CNA Verify was plain. The posts offered no evidence.",
-      "material": "recreated",
-      "quote": {
-        "outlet": "CNA",
-        "date": "29 OCT 2026",
-        "headline": "CNA Verify finds no evidence for chain",
-        "yellow_words": [
-          "no"
-        ],
-        "body": "The fact-check traced the claim to unverified posts.",
-        "key_sentence": "The posts offered no evidence.",
-        "speaker": "CNA Verify",
-        "image": "cna_verify_desk.jpg",
-        "image_source": "CNA • 2026",
-        "keep": [
-          0.1,
-          0.1,
-          0.9,
-          0.9
-        ]
-      }
+      "shots": [
+        {
+          "headline": "CNA VERIFY: ABOUT 400 POSTS SPREAD IT",
+          "yellow_words": [
+            "400"
+          ],
+          "stat": {
+            "value": "~400",
+            "label": "posts spreading the claims",
+            "source": "CNA VERIFY • 29 OCT 2026"
+          }
+        },
+        {
+          "quote": {
+            "outlet": "CNA",
+            "date": "29 OCT 2026",
+            "headline": "CNA Verify counts about 400 spreading posts",
+            "yellow_words": [
+              "400"
+            ],
+            "body": "The fact-check traced the claims across social media.",
+            "key_sentence": "CNA Verify counted about 400 of them.",
+            "speaker": "CNA Verify",
+            "image": "cna_verify_desk.jpg",
+            "image_source": "CNA • 2026",
+            "keep": [
+              0.1,
+              0.1,
+              0.9,
+              0.9
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "timeline",

@@ -26,7 +26,7 @@ follower. What continues:
   stay (_diagram_shown), a drawn X stays drawn (_diagram_cross), and the run
   shares one geometry (_diagram_n).
 - summary: same summary: panels already shown stay (_summary_shown).
-Diagrams, timelines, cards and summaries also continue the base creep."""
+Stills, quotes, diagrams, timelines and summaries also continue the base creep."""
 
 from reel_common import *  # noqa: F401,F403
 from reel_render import (still_layout, key_times, lit_count, timeline_layout, x_stage,
