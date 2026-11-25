@@ -318,16 +318,54 @@ def _norm_word(w):
     return re.sub(r"[^a-z0-9]", "", w.lower())
 
 
-def card_times(scene, dur):
-    """When each word of the card's key sentence lights, in shot time (0.0 =
-    lit from the first frame). Timed from the beat's measured word times
-    (minus the shot's start) when the sentence is found in the narration;
-    otherwise at 0.25s a word, finishing within 60% of the shot. A shot that
-    continues the same card starts with the words the previous shot ended
-    with already lit ("_card_lit")."""
-    key = scene["card"].get("key_sentence", "").split()
+def ease(p):
+    """Cubic ease-out, with p clamped to 0-1."""
+    p = min(max(p, 0.0), 1.0)
+    return 1 - (1 - p) ** 3
+
+
+def prog(t, start, length):
+    """Eased progress of an animation that starts at `start` and lasts `length`."""
+    return ease((t - start) / length) if length > 0 else float(t >= start)
+
+
+def sample_times(dur, events, windows):
+    """Sorted unique stage start times for a shot of `dur` seconds: 0.0, each
+    event time in [0, dur), and every frame time inside each (start, end)
+    animation window, clipped to [0, dur)."""
+    import math
+    ts = {0.0}
+    ts |= {round(t, 4) for t in events if 0 <= t < dur}
+    for a, b in windows:
+        k = max(0, math.ceil(a * FPS - 1e-9))
+        while k / FPS <= b + 1e-9 and k / FPS < dur:
+            ts.add(round(k / FPS, 4))
+            k += 1
+    return sorted(ts)
+
+
+def word_time(scene, word, default):
+    """Shot time at which `word` is first spoken in the shot's narration (the
+    beat's measured word time minus the shot's start, never below 0); `default`
+    when the word is absent or the word times do not line up with the narration."""
+    words = [_norm_word(w) for w in scene.get("narration", "").split()]
+    wt = scene.get("_word_times")
+    target = _norm_word(word)
+    if wt and len(wt) == len(words) and target in words:
+        return max(wt[words.index(target)] - scene.get("_shot_start", 0.0), 0.0)
+    return default
+
+
+def key_times(scene, text, dur):
+    """When each word of `text` lights, in shot time (0.0 = lit from the first
+    frame). Timed from the beat's measured word times (minus the shot's start)
+    when the sentence is found in the narration; otherwise at 0.25s a word,
+    finishing within 60% of the shot. A shot that continues the same statement
+    starts with the words the previous shot ended with already lit
+    ("_statement_lit")."""
+    key = text.split()
     n = len(key)
-    lit0 = min(int(scene.get("_card_lit", 0)), n)
+    lit0 = min(int(scene.get("_statement_lit", 0)), n)
     times = None
     words = [_norm_word(w) for w in scene.get("narration", "").split()]
     wt = scene.get("_word_times")
@@ -349,8 +387,8 @@ def card_times(scene, dur):
     return times
 
 
-def card_lit_end(times, dur):
-    """How many key-sentence words are lit on the shot's last frame."""
+def lit_count(times, dur):
+    """How many statement words are lit on the shot's last frame."""
     last = (frames_for(dur) - 1) / FPS
     return sum(1 for t in times if t <= last + 1e-9)
 
@@ -486,7 +524,7 @@ def render_card(scene, dur):
         return im
 
     n = len(card.get("key_sentence", "").split())
-    times = card_times(scene, dur)
+    times = key_times(scene, card.get("key_sentence", ""), dur)
     lit0 = sum(1 for t in times if t <= 0)
     return [(frame(lit0), tag_layer, 0.0)] +            [(frame(i), tag_layer, times[i - 1]) for i in range(lit0 + 1, n + 1)]
 

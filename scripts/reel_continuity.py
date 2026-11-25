@@ -18,7 +18,7 @@ follower. What continues:
   different layout (a taller headline moves band_top): the image cannot carry
   on, so the follower starts its own creep from 100% and does not rerun the move.
 - card: same outlet, headline, key sentence and image: starts with the words
-  that were lit at the end of the predecessor (_card_lit).
+  that were lit at the end of the predecessor (_statement_lit).
 - timeline: the event list repeats the earlier events: they are drawn at once
   (_timeline_shown) at the run's common spacing (_timeline_extra); only new
   ones appear.
@@ -29,7 +29,7 @@ follower. What continues:
 Diagrams, timelines, cards and summaries also continue the base creep."""
 
 from reel_common import *  # noqa: F401,F403
-from reel_render import (still_layout, card_times, card_lit_end, timeline_layout, x_stage,
+from reel_render import (still_layout, key_times, lit_count, timeline_layout, x_stage,
                          summary_panels_shown)
 
 
@@ -104,9 +104,9 @@ class Continuity:
             c, pc = sh["card"], (p or {}).get("card", {})
             if p and all(c.get(k) == pc.get(k) for k in ("outlet", "headline", "key_sentence",
                                                           "image")):
-                sh["_card_lit"] = prev["end"]["lit"]
+                sh["_statement_lit"] = prev["end"]["lit"]
                 rec["run"] = same_creep
-            rec["end"]["lit"] = card_lit_end(card_times(sh, dur), dur)
+            rec["end"]["lit"] = lit_count(key_times(sh, c.get("key_sentence", ""), dur), dur)
         elif kind == "timeline":
             ev, pev = sh["timeline"]["events"], ((p or {}).get("timeline") or {}).get("events", [])
             if p and pev and ev[:len(pev)] == pev:
