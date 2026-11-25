@@ -271,8 +271,9 @@ def _post_problems(p, label, narration, *, light, light_in=None, photo, platform
         out.append(f"{label} needs a photo: the outlet's post shows its picture.")
     if photo == "one-post" and p.get("platform") == "instagram" and not p.get("photo"):
         out.append(f"{label} needs a photo: an Instagram post is its picture.")
-    if "keep" in p and keep_error(p["keep"], f"{label} 'keep'"):
-        out.append(keep_error(p["keep"], f"{label} 'keep'"))
+    bad_keep = keep_error(p["keep"], f"{label} 'keep'") if "keep" in p else None
+    if bad_keep:
+        out.append(bad_keep)
     if photo == "one-post" and p.get("platform") in SOCIAL_MAX_WORDS:
         n = len(text.replace("…", " ").split())
         if n > SOCIAL_MAX_WORDS[p["platform"]]:
@@ -297,7 +298,9 @@ def _post_problems(p, label, narration, *, light, light_in=None, photo, platform
                        "as an excerpt without them, joining the runs with \"…\".")
     for key in ("avatar", "photo"):
         path = p.get(key)
-        if path and not os.path.exists(path):
+        if path and not isinstance(path, str):
+            out.append(f"{label}: {key} must be a file path, got {path!r}.")
+        elif path and not os.path.exists(path):
             out.append(f"{label}: {key} file not found: {path}")
         elif path:
             problem = image_problem(path)
@@ -962,7 +965,7 @@ def validate(scenes, args, man=None):
         if isinstance(s.get("social"), dict):
             outlet = s["social"].get("outlet_post")
             for p in social_posts(s) + ([outlet] if isinstance(outlet, dict) else []):
-                if p.get("kind") in ("false", "unchecked") and p.get("photo"):
+                if p.get("kind") in ("false", "unchecked")                         and isinstance(p.get("photo"), str):
                     false_files.add(same_file(p["photo"]))
     # A claim shown as disinformation in one shot is the same false material in
     # a claim vs denial: it carries its tag there too.
@@ -1060,7 +1063,7 @@ def load_manifest(path):
     from reel_social import social_posts
 
     def resolve(d, key):
-        if isinstance(d, dict) and d.get(key) and not os.path.isabs(d[key]):
+        if isinstance(d, dict) and isinstance(d.get(key), str) and d[key]                 and not os.path.isabs(d[key]):
             d[key] = os.path.join(base_dir, d[key])
 
     for s in [x for sc in scenes for x in [sc] + sc.get("shots", [])]:
