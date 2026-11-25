@@ -205,7 +205,7 @@
     {
       "id": "scale",
       "section": "details",
-      "narration": "But the posts kept spreading. CNA Verify counted about 400 of them.",
+      "narration": "But the posts kept spreading, about 400 of them. CNA Verify could not establish a single operator.",
       "material": "recreated",
       "shots": [
         {
@@ -223,12 +223,12 @@
           "quote": {
             "outlet": "CNA",
             "date": "29 OCT 2026",
-            "headline": "CNA Verify counts about 400 spreading posts",
+            "headline": "400 posts, 12 million views",
             "yellow_words": [
-              "400"
+              "million"
             ],
-            "body": "The fact-check traced the claims across social media.",
-            "key_sentence": "CNA Verify counted about 400 of them.",
+            "body": "The fact-check traced the posts across social media platforms.",
+            "key_sentence": "Could not establish a single operator.",
             "speaker": "CNA Verify",
             "image": "cna_verify_desk.jpg",
             "image_source": "CNA • 2026",
