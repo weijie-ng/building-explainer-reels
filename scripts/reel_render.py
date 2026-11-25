@@ -314,6 +314,131 @@ def render_still(scene, warnings):
     return [(base, layer, 0.0)]
 
 
+# --- highlighted statement: a real screenshot with the quoted words marked ----------
+
+HIGHLIGHT_SWEEP = 0.18       # seconds a word takes to be marked
+HIGHLIGHT_DIM_LEAD = 0.35    # the dim starts this long before the first word
+HIGHLIGHT_DIM_TIME = 0.3
+HIGHLIGHT_DIM_ALPHA = 105    # black veil over everything outside the boxes (of 255)
+HIGHLIGHT_HOLE, HIGHLIGHT_HOLE_RADIUS = 8, 10
+
+
+def is_dark(pic, box_px):
+    """True when the boxed region is mostly dark (light text on a dark page)."""
+    import numpy as np
+    x0, y0, x1, y1 = (int(round(v)) for v in box_px)
+    g = np.asarray(pic.crop((x0, y0, x1, y1)).convert("L"))
+    return bool(g.size and g.mean() < 110)
+
+
+def highlight_words(pic, boxes, text):
+    """Where each word of `text` sits in the screenshot: (box index, x0, x1) in
+    image pixels, in reading order. Words are found from the ink profile of each
+    box (columns with ink, split at gaps wider than a fifth of the line height).
+    If the count differs from the words of `text` but there is one box per word,
+    each box is one word; otherwise ValueError."""
+    import numpy as np
+    words = text.split()
+    found, wide = [], []
+    for bi, b in enumerate(boxes):
+        x0, y0, x1, y1 = (int(round(v)) for v in (b[0] * pic.width, b[1] * pic.height,
+                                                  b[2] * pic.width, b[3] * pic.height))
+        wide.append((bi, x0, x1))
+        g = np.asarray(pic.crop((x0, y0, x1, y1)).convert("L"))
+        if not g.size:
+            continue
+        ink = (g > 128) if is_dark(pic, (x0, y0, x1, y1)) else (g < 128)
+        cols = np.flatnonzero(ink.any(axis=0))
+        min_gap = max(4, (y1 - y0) // 5)
+        start = prev = None
+        for c in cols:
+            if start is not None and c - prev - 1 > min_gap:
+                found.append((bi, x0 + int(start), x0 + int(prev) + 1))
+                start = None
+            if start is None:
+                start = c
+            prev = c
+        if start is not None:
+            found.append((bi, x0 + int(start), x0 + int(prev) + 1))
+    if len(found) == len(words):
+        return found
+    if len(boxes) == len(words):
+        return wide
+    raise ValueError(f"highlight: found {len(found)} words in the boxes but 'text' has {len(words)}. "
+                     "Draw one box per line, tight to the line, or one box per word.")
+
+
+def render_highlight(scene, dur, warnings):
+    """Stages for a still whose quoted words are marked like a highlighter on the
+    spoken times while the rest of the image dims. Drawn into the still's base, so
+    it moves with the image."""
+    from PIL import Image, ImageChops, ImageDraw
+    hl = scene["highlight"]
+    stages = render_still(scene, warnings)
+    base, layer = stages[0][0], stages[0][1]
+    pic = Image.open(scene["image"])
+    _, _, _, s, x, y, _ = still_layout(scene, pic.size, [])
+    boxes = [(b[0] * pic.width, b[1] * pic.height, b[2] * pic.width, b[3] * pic.height)
+             for b in hl["boxes"]]
+    words = highlight_words(pic.convert("RGB"), hl["boxes"], hl["text"])
+    dark = [is_dark(pic, b) for b in boxes]
+    kt = key_times(scene, hl["text"], dur)
+    cont = "_statement_lit" in scene
+    lit0 = min(int(scene.get("_statement_lit", 0)), len(words))
+    t_dim = max(kt[0] - HIGHLIGHT_DIM_LEAD, 0.0)
+
+    def scr(px, py):
+        return x + s * px, y + s * py
+
+    hole = Image.new("L", (W, H), 255)         # 255 where the veil falls
+    hd = ImageDraw.Draw(hole)
+    for b in boxes:
+        (a, c), (d, e) = scr(b[0], b[1]), scr(b[2], b[3])
+        hd.rounded_rectangle([a - HIGHLIGHT_HOLE, c - HIGHLIGHT_HOLE, d + HIGHLIGHT_HOLE,
+                              e + HIGHLIGHT_HOLE], HIGHLIGHT_HOLE_RADIUS, fill=0)
+    black = Image.new("RGB", (W, H), BLACK)
+
+    def frame(t):
+        im = base.copy()
+        dim = 1.0 if cont else prog(t, t_dim, HIGHLIGHT_DIM_TIME)
+        if dim > 0:
+            im.paste(black, (0, 0), hole.point(lambda v: round(v * HIGHLIGHT_DIM_ALPHA * dim / 255)))
+        for bi, b in enumerate(boxes):
+            mine = [(i, w) for i, w in enumerate(words) if w[0] == bi]
+            end = None             # how far the marker has swept, in image x
+            for n, (i, (_, wx0, wx1)) in enumerate(mine):
+                q = 1.0 if i < lit0 else prog(t, kt[i], HIGHLIGHT_SWEEP)
+                if q <= 0:
+                    break
+                start = mine[n - 1][1][2] + 4 if n else mine[0][1][1] - 4
+                end = start + (wx1 + 4 - start) * q
+            if end is None:
+                continue
+            first = mine[0][1][1] - 4
+            if dark[bi]:           # no yellow band behind light text: underline it
+                thick = max(4, round(0.08 * s * (b[3] - b[1])))
+                (a, _), (c, bot) = scr(first, 0), scr(end, b[3])
+                ImageDraw.Draw(im).rectangle([round(a), round(bot) - thick, round(c), round(bot) - 1],
+                                             fill=YELLOW)
+                continue
+            (a, c), (d, e) = scr(first, b[1] + 4), scr(end, b[3] - 4)
+            a, c, d, e = (int(round(v)) for v in (a, c, d, e))
+            if d > a and e > c:    # a real highlighter: multiply, so the ink stays dark
+                region = im.crop((a, c, d, e))
+                marked = ImageChops.multiply(region, Image.new("RGB", region.size, YELLOW))
+                m = Image.new("L", (region.width * 4, region.height * 4), 0)
+                ImageDraw.Draw(m).rounded_rectangle([0, 0, m.width - 1, m.height - 1],
+                                                    radius=region.height, fill=255)
+                im.paste(marked, (a, c), m.resize(region.size, Image.LANCZOS))
+        return im
+
+    windows = [(t, t + HIGHLIGHT_SWEEP) for t in kt]
+    if not cont:
+        windows.append((t_dim, t_dim + HIGHLIGHT_DIM_TIME))
+    times = sample_times(dur, [t_dim] + kt, windows)
+    return [(frame(t), layer, t) for t in times]
+
+
 def _norm_word(w):
     return re.sub(r"[^a-z0-9]", "", w.lower())
 
@@ -1844,6 +1969,8 @@ def render_shot(sh, dur, work, name, warnings):
         stages = render_summary(sh, dur, warnings)
     elif sh.get("end_card"):
         stages = render_end_card(sh, warnings)
+    elif sh.get("image") and sh.get("highlight"):
+        stages = render_highlight(sh, dur, warnings)
     elif sh.get("image"):
         stages = render_still(sh, warnings)
     else:

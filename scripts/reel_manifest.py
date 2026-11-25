@@ -60,6 +60,37 @@ def image_problem(path):
     return None
 
 
+def highlight_problems(s):
+    """Why a still's 'highlight' can't be drawn, as messages (validate adds the scene)."""
+    hl = s["highlight"]
+    if not s.get("image") or s.get("clip"):
+        return ["highlight marks words on a still image; give the shot an 'image' and no 'clip'."]
+    problems = []
+    if s.get("material") != "real":
+        problems.append("a highlight marks a real screenshot; set material to \"real\".")
+    if not isinstance(hl, dict) or not str(hl.get("text", "")).strip():
+        return problems + ["highlight needs 'text': the quoted sentence, as written in the image."]
+    boxes = hl.get("boxes")
+    ok = (isinstance(boxes, list) and boxes and all(
+        isinstance(b, list) and len(b) == 4 and all(isinstance(v, (int, float)) for v in b)
+        and 0 <= b[0] < b[2] <= 1 and 0 <= b[1] < b[3] <= 1 for b in boxes))
+    if not ok:
+        return problems + ["highlight needs 'boxes': a list of [x0, y0, x1, y1] fractions of the "
+                           "image with x0 < x1 and y0 < y1, one per line of the sentence."]
+    k = s.get("keep")
+    if isinstance(k, list) and len(k) == 4 and any(
+            b[0] < k[0] or b[1] < k[1] or b[2] > k[2] or b[3] > k[3] for b in boxes):
+        problems.append("every highlight box sits inside 'keep'; widen 'keep' or tighten the boxes.")
+    if os.path.exists(s["image"]) and not image_problem(s["image"]):
+        from PIL import Image
+        from reel_render import highlight_words
+        try:
+            highlight_words(Image.open(s["image"]).convert("RGB"), boxes, hl["text"])
+        except ValueError as e:
+            problems.append(str(e))
+    return problems
+
+
 RETIRED_POINTER_KEYS = ("image", "captured", "headline", "no_screenshot")
 POINTER_REQUIRED = ("outlet", "title", "url", "date")
 POINTER_PHOTO_MIN = 200      # px on the short side: smaller is a thumbnail, not the article's photo
@@ -465,6 +496,8 @@ def validate(scenes, args, man=None):
                     and k[0] < k[2] and k[1] < k[3]):
                 errors.append(f"scene {sid}: 'keep' must be [x0, y0, x1, y1] as fractions "
                               f"of the image with x0 < x1 and y0 < y1, got {k!r}.")
+        if "highlight" in s:
+            errors += [f"scene {sid}: {e}" for e in highlight_problems(s)]
         if s.get("material") == "real" and (s.get("image") or s.get("clip")) \
                 and not s.get("image_source"):
             errors.append(f"scene {sid}: real material needs 'image_source' "

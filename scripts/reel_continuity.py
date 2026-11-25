@@ -100,6 +100,11 @@ class Continuity:
                                     "line count the same across the shots to avoid the jump.")
             else:
                 rec["end"]["sig"] = layout_sig(sh) if sh.get("image") else None
+            hl = sh.get("highlight")
+            if hl:
+                if p and p.get("image") == sh.get("image") and p.get("highlight") == hl:
+                    sh["_statement_lit"] = prev["end"]["lit"]
+                rec["end"]["lit"] = lit_count(key_times(sh, hl.get("text", ""), dur), dur)
         elif kind == "card":
             c, pc = sh["card"], (p or {}).get("card", {})
             if p and all(c.get(k) == pc.get(k) for k in ("outlet", "headline", "key_sentence",
