@@ -40,11 +40,10 @@ A find counts only when it is **related**: it shows the people, organisations, p
 Record each asset's file, source, date and licence there too. The verifier checks this log (D4, C7).
 
 **When an image has too much text (fails D5), repair it before dropping it.** Stop at the first step that works:
-1. Re-crop the keep box to the photo, chart or logo, or to the account name plus the one or two claim lines (about 25 words).
+1. Re-crop the keep box to the photo, chart or logo, or to the account name plus the one or two claim lines (about 25 words). For a statement the line quotes, crop the keep box to that sentence and highlight it (`highlight`).
 2. Use the same article's lead image, or an inline photo or chart.
 3. Use another source's image, or a shorter post stating the same claim.
-4. Use AI.
-5. Crop to the sentence and highlight it (`highlight`), only after steps 1–4. Note each attempt in the asset log.
+4. Use AI. Note each attempt in the asset log.
 
 **Downloading and checking images.**
 - **Download as JPEG or PNG.** Image CDNs pick the format from the request, so a `.png` URL can return AVIF or WebP, which the build can't read. Send `Accept: image/jpeg`, or change `f_auto` to `f_jpg` in Cloudinary-style URLs.

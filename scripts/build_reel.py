@@ -663,12 +663,16 @@ class Build:
             n = frames_for(dur)
             visual = next((k for k in ("clip", "quote", "versus", "image", "stat", "diagram",
                                        "timeline", "summary", "end_card") if sh.get(k)), "plain")
+            headline = sh.get("headline", "")
+            if not headline and isinstance(sh.get("quote"), dict) and sh["quote"].get("headline"):
+                # A quote shot's header is the outlet's headline, quoted
+                headline = f"“{sh['quote']['headline']}”"
             rows.append({"beat": self.scenes[i].get("id"), "shot": j + 1,
                          "start": round(t / FPS, 3), "end": round((t + n) / FPS, 3), "frames": n,
                          "visual": visual, "move": sh.get("move"), "material": sh.get("material"),
                          "kind": shot_kind(sh), "wipe": sh.get("wipe") or None,
                          "coverage": (lambda c: None if c is None else round(c, 2))(coverage(sh)),
-                         "label": source_label(sh), "headline": sh.get("headline", ""),
+                         "label": source_label(sh), "headline": headline,
                          "panels": (sum(len(r) for r in card_rows(sh))
                                     if sh.get("summary") else None)})
             t += n
