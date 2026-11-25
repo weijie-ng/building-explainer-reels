@@ -89,7 +89,7 @@ def draw_headline(d, y, text, yellow_words=None, size=None):
                  for ln in wrap(d, part, font(BOLD, size), HEADLINE_WRAP)]
     f = font(BOLD, size)
     def norm(w):
-        return w.strip(".,!?:;\"'()…").upper()
+        return w.strip(".,!?:;\"'()…“”").upper()
     yellow = {norm(w) for w in yellow_words} if yellow_words else None
     first = True
     for line in lines:
@@ -134,6 +134,8 @@ def header_bottom(scene):
     """Lowest y of a shot's locked top text (tag, source line, headline;
     a headline card's outlet and headline): the caption goes below it."""
     from PIL import Image, ImageDraw
+    if scene.get("quote"):
+        return quote_header(scene)[1]
     if scene.get("card"):
         card = scene["card"]
         d = ImageDraw.Draw(Image.new("RGB", (W, H)))
@@ -534,35 +536,39 @@ def marker_band(im, box, color=YELLOW, ss=4):
     im.paste(Image.new("RGB", (w, h), color), (x0, y0), mask)
 
 
+def cover_on_keep(path, keep, w=W, h=H):
+    """The image cover-cropped to w x h (the full frame by default), centred on
+    its keep box so the relevant part stays in view."""
+    from PIL import Image
+    pic = Image.open(path).convert("RGB")
+    iw, ih = pic.size
+    k = keep or (0, 0, 1, 1)
+    s = max(w / iw, h / ih)
+    cx = min(max((k[0] + k[2]) / 2 * iw * s, w / 2), iw * s - w / 2)
+    cy = min(max((k[1] + k[3]) / 2 * ih * s, h / 2), ih * s - h / 2)
+    pic = pic.resize((max(w, round(iw * s)), max(h, round(ih * s))), Image.LANCZOS)
+    return pic.crop((round(cx - w / 2), round(cy - h / 2),
+                     round(cx - w / 2) + w, round(cy - h / 2) + h))
+
+
+def scrim(head_end, block_top):
+    """Dark gradients behind the top text and the bottom text, leaving the
+    middle of the picture clear."""
+    from PIL import Image
+    grad = Image.new("L", (1, H))
+    for yy in range(H):
+        top_a = 185 if yy <= head_end else max(0, 185 * (1 - (yy - head_end) / 110))
+        bot_a = 205 if yy >= block_top else max(0, 205 * (1 - (block_top - yy) / 150))
+        grad.putpixel((0, yy), int(max(top_a, bot_a)))
+    return grad.resize((W, H))
+
+
 def render_card(scene, dur):
     from PIL import Image, ImageDraw
     card = scene["card"]
     # The tag stays locked; the card content below it creeps with the shot.
     tag_layer, top = text_layer({k: scene[k] for k in ("disinformation",)
                                  if k in scene}, with_source=False)
-
-    def full_bleed_picture():
-        """The card's image cover-cropped to the full frame, centred on its
-        keep box so the relevant part stays in view."""
-        pic = Image.open(card["image"]).convert("RGB")
-        iw, ih = pic.size
-        k = card.get("keep", (0, 0, 1, 1))
-        s = max(W / iw, H / ih)
-        cx = min(max((k[0] + k[2]) / 2 * iw * s, W / 2), iw * s - W / 2)
-        cy = min(max((k[1] + k[3]) / 2 * ih * s, H / 2), ih * s - H / 2)
-        pic = pic.resize((max(W, round(iw * s)), max(H, round(ih * s))), Image.LANCZOS)
-        return pic.crop((round(cx - W / 2), round(cy - H / 2),
-                         round(cx - W / 2) + W, round(cy - H / 2) + H))
-
-    def scrim(head_end, block_top):
-        """Dark gradients behind the top text and the bottom text, leaving the
-        middle of the picture clear."""
-        grad = Image.new("L", (1, H))
-        for yy in range(H):
-            top_a = 185 if yy <= head_end else max(0, 185 * (1 - (yy - head_end) / 110))
-            bot_a = 205 if yy >= block_top else max(0, 205 * (1 - (block_top - yy) / 150))
-            grad.putpixel((0, yy), int(max(top_a, bot_a)))
-        return grad.resize((W, H))
 
     cache = {}
 
@@ -581,7 +587,7 @@ def render_card(scene, dur):
             body_top = key_top - 30 - len(body_lines) * 36
             dot_top = body_top - 70
             if "base" not in cache:
-                im = full_bleed_picture()
+                im = cover_on_keep(card["image"], card.get("keep", (0, 0, 1, 1)))
                 d = ImageDraw.Draw(im)
                 y = top + 34 * len(wrap(d, card["outlet"], f_out, HEADLINE_WRAP))
                 head_end = draw_headline(ImageDraw.Draw(Image.new("RGB", (W, H))), y + 12,
@@ -654,6 +660,246 @@ def render_card(scene, dur):
     return [(frame(lit0), tag_layer, 0.0)] +            [(frame(i), tag_layer, times[i - 1]) for i in range(lit0 + 1, n + 1)]
 
 
+# --- statement-shot drawing helpers ------------------------------------------
+
+GLASS_ALPHA = 180            # a see-through panel over the story background (of 255)
+GLASS_ALPHA_PHOTO = 225      # ...over a photo, which can be any brightness
+GLASS_RADIUS = 22
+
+
+def glass(im, box, alpha=GLASS_ALPHA, radius=GLASS_RADIUS):
+    """A rounded dark panel, partly see-through, so faint text reads over the
+    background; a light hairline edge keeps it from sinking into dark photos."""
+    from PIL import Image, ImageDraw
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    w, h = x1 - x0, y1 - y0
+    s = 4
+    m = Image.new("L", (w * s, h * s), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=radius * s, fill=255)
+    m = m.resize((w, h), Image.LANCZOS)
+    panel = Image.new("RGBA", (w, h), PANEL + (0,))
+    panel.putalpha(m.point(lambda v: v * alpha // 255))
+    edge = Image.new("L", (w * s, h * s), 0)
+    ImageDraw.Draw(edge).rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=radius * s,
+                                           outline=255, width=2 * s)
+    light = Image.new("RGBA", (w, h), WHITE + (0,))
+    light.putalpha(edge.resize((w, h), Image.LANCZOS).point(lambda v: v * 50 // 255))
+    panel.alpha_composite(light)
+    lay(im, panel, (x0, y0))
+
+
+def name_tag(text):
+    """The speaker's name tag: a pill in the panel colour with a yellow dot."""
+    from PIL import Image, ImageDraw
+    size = 24
+    f = font(BOLD, size)
+    tw = ImageDraw.Draw(Image.new("RGB", (8, 8))).textlength(text, font=f)
+    h = size + 20
+    w = int(tw + 34 + 22)
+    s = 4
+    m = Image.new("L", (w * s, h * s), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=h * s // 2, fill=255)
+    out = Image.new("RGBA", (w, h), PANEL + (0,))
+    out.putalpha(m.resize((w, h), Image.LANCZOS))
+    dd = ImageDraw.Draw(out)
+    dd.ellipse([17, h / 2 - 6, 29, h / 2 + 6], fill=YELLOW)
+    dd.text((39, h / 2), text, font=f, fill=WHITE, anchor="lm")
+    return out
+
+
+def para_layout(d, body, key, size, max_w):
+    """Body words (regular) then the key sentence (bold) as one paragraph: lines
+    of (word, is_key, x, width). The key sentence moves to a new line when its
+    first two words wouldn't fit on the line it would start."""
+    fb, fk = font(REG, size), font(BOLD, size)
+    kw = key.split()
+    nb = len(body.split())
+    two = d.textlength(" ".join(kw[:2]), font=fk)
+    lines, cur, x = [], [], 0.0
+    for n, (w, k) in enumerate([(w, False) for w in body.split()] + [(w, True) for w in kw]):
+        f = fk if k else fb
+        wl = d.textlength(w, font=f)
+        first_key = n == nb
+        if cur and (x + wl > max_w or (first_key and x + two > max_w)):
+            lines.append(cur)
+            cur, x = [], 0.0
+        cur.append((w, k, x, wl))
+        x += wl + d.textlength(" ", font=f)
+    return lines + ([cur] if cur else [])
+
+
+def draw_para(im, lines, x0, y0, size, lh, lit):
+    """Draw the paragraph; the first `lit` key words sit on one highlighter band
+    per line, black on yellow. Returns the centre y of the key's first line."""
+    from PIL import ImageDraw
+    d = ImageDraw.Draw(im)
+    fb, fk = font(REG, size), font(BOLD, size)
+    k, key_y = 0, None
+    for n, line in enumerate(lines):
+        y = y0 + n * lh
+        spans = []
+        for w, is_key, x, wl in line:
+            on = is_key and k < lit
+            if is_key:
+                k += 1
+                if key_y is None:
+                    key_y = y + size * 0.62
+            spans.append((w, is_key, x, wl, on))
+        lit_spans = [s for s in spans if s[4]]
+        if lit_spans:
+            marker_band(im, (x0 + lit_spans[0][2] - 6, y - 3,
+                             x0 + lit_spans[-1][2] + lit_spans[-1][3] + 6, y + size * 1.25))
+        for w, is_key, x, wl, on in spans:
+            d.text((x0 + x, y), w, font=fk if is_key else fb,
+                   fill=BLACK if on else (WHITE if is_key else FAINT))
+    return key_y
+
+
+def grow_line(im, x, y0, y1, p, dot=True):
+    """The line-and-dot, grown a share p of the way from y0 to y1."""
+    from PIL import ImageDraw
+    if p <= 0:
+        return
+    d = ImageDraw.Draw(im)
+    ye = y0 + (y1 - y0) * p
+    d.line([(x, y0), (x, ye)], fill=YELLOW, width=4)
+    if dot:
+        d.ellipse([x - 11, ye - 11, x + 11, ye + 11], fill=YELLOW)
+
+
+# --- quote with speaker ------------------------------------------------------
+
+QUOTE_PAD = 24               # panel padding
+QUOTE_TEXT_X = 104           # the paragraph starts right of the line-and-dot
+QUOTE_LINE_X = 76
+QUOTE_PHOTO_H = (220, 380)   # the inset photo's height range
+QUOTE_SIZES = (30, 28, 26, 24)
+QUOTE_FIT_ERROR = "quote: the body and key sentence don't fit above y=1030; shorten 'body'."
+
+
+def quote_header(scene):
+    """Outlet and date on the source line, then the article headline in
+    quotation marks, so it reads as quoted, not as the reel's own super.
+    Returns (layer, y below the text)."""
+    from PIL import Image, ImageDraw
+    q = scene["quote"]
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    y = SAFE_TOP
+    f = font(MONO_BOLD, 22)
+    for line in wrap(d, f"{q['outlet']} • {q['date']}", f, HEADLINE_WRAP):
+        d.text((40, y), line, font=f, fill=SOURCE_TEXT, stroke_width=2, stroke_fill=(0, 0, 0, 220))
+        y += 30
+    y = draw_headline(d, y + 8, f"“{q['headline']}”", q.get("yellow_words"))
+    return ov, y
+
+
+def quote_layout(scene):
+    """Where everything of a quote shot sits: dict with size, lines, lh, panel,
+    photo (None in full-bleed), tag (x, y) and line_from. Raises ValueError when
+    the paragraph can't sit above KEEP_BOTTOM."""
+    from PIL import Image, ImageDraw
+    q = scene["quote"]
+    probe = ImageDraw.Draw(Image.new("RGB", (W, H)))
+    max_w = 680 - QUOTE_PAD - QUOTE_TEXT_X
+    ct = content_top(scene)
+    bottom = KEEP_BOTTOM - 14
+    tag_h = 24 + 20
+    for size in QUOTE_SIZES:
+        lines = para_layout(probe, q.get("body", ""), q["key_sentence"], size, max_w)
+        lh = round(size * 1.42)
+        panel_h = len(lines) * lh + 2 * QUOTE_PAD
+        if q.get("full_bleed"):
+            panel_top = bottom - panel_h
+            tag_y = panel_top - 14 - tag_h
+            if tag_y - 30 >= ct:             # room above the tag for the photo credit
+                return {"size": size, "lines": lines, "lh": lh, "photo": None,
+                        "panel": (40, panel_top, 680, bottom), "tag": (40, tag_y),
+                        "line_from": tag_y + tag_h}
+        else:
+            ph_h = bottom - ct - panel_h - tag_h // 2 - 22
+            if ph_h >= QUOTE_PHOTO_H[0]:
+                ph_h = min(ph_h, QUOTE_PHOTO_H[1])
+                panel_top = ct + ph_h + tag_h // 2 + 22
+                tag_y = ct + ph_h - tag_h // 2
+                return {"size": size, "lines": lines, "lh": lh,
+                        "photo": (40, ct, 680, ct + ph_h),
+                        "panel": (40, panel_top, 680, panel_top + panel_h),
+                        "tag": (56, tag_y), "line_from": tag_y + tag_h}
+    raise ValueError(QUOTE_FIT_ERROR)
+
+
+def photo_credit(im, text, right, y):
+    """The photo credit: regular 18px, right-aligned at `right`, dark stroke."""
+    from PIL import ImageDraw
+    f = font(REG, 18)
+    d = ImageDraw.Draw(im)
+    d.text((right - d.textlength(text, font=f), y), text, font=f, fill=SOURCE_TEXT,
+           stroke_width=2, stroke_fill=(0, 0, 0, 220))
+
+
+def photo_card(q, box):
+    """The inset photo as a lifted card, cover-cropped to its box on the quote's
+    keep point, with the credit on its bottom-right: (layer, pad)."""
+    from PIL import Image
+    w, h = box[2] - box[0], box[3] - box[1]
+    pic = cover_on_keep(q["image"], q.get("keep"), w, h)
+    photo_credit(pic, q["image_source"], w - 14, h - 30)
+    pad = 48
+    layer = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
+    paste_card(layer, pic, pad, pad)
+    return layer, pad
+
+
+def render_quote(scene, dur):
+    """Stages of a quote shot: the photo rises in when the speaker is named, a
+    line grows from the name tag to the key sentence, key words light on the voice."""
+    from PIL import Image
+    q = scene["quote"]
+    full = bool(q.get("full_bleed"))
+    L = quote_layout(scene)
+    layer, head_y = quote_header(scene)
+    times = key_times(scene, q["key_sentence"], dur)
+    cont = "_statement_lit" in scene          # the previous shot showed this quote
+    first = (q.get("speaker") or "").split()[:1]
+    t_speaker = 0.0 if cont or not first else max(word_time(scene, first[0], 0.0) - 0.1, 0.0)
+    t_line = 0.0 if cont else max(times[0] - 0.35, 0.0)
+    rise, rise_len = (20, 0.3) if full else (40, 0.4)
+    tag = name_tag(q["speaker"])
+    ty = L["tag"][1]
+    text_y = L["panel"][1] + QUOTE_PAD
+    if full:
+        base = cover_on_keep(q["image"], q.get("keep"))
+        base.paste(Image.new("RGB", (W, H), BLACK), (0, 0),
+                   scrim(max(head_y + 50, content_top(scene)), ty - 34))
+        photo_credit(base, q["image_source"], 680, ty - 30)
+    else:
+        card, cpad = photo_card(q, L["photo"])
+
+    def p_of(t, start, length):
+        return 1.0 if cont else prog(t, start, length)
+
+    def frame(t):
+        r = p_of(t, t_speaker, rise_len)
+        if full:
+            im = base.copy()
+        else:
+            im = canvas(scene)
+            if r > 0:
+                lay(im, card, (40 - cpad, L["photo"][1] + rise * (1 - r) - cpad), r)
+        if r > 0:
+            lay(im, tag, (L["tag"][0], ty + rise * (1 - r)), r)
+        glass(im, L["panel"], GLASS_ALPHA_PHOTO if full else GLASS_ALPHA)
+        lit = sum(1 for k in times if k <= t)
+        key_y = draw_para(im, L["lines"], QUOTE_TEXT_X, text_y, L["size"], L["lh"], lit)
+        grow_line(im, QUOTE_LINE_X, L["line_from"], key_y, p_of(t, t_line, 0.35))
+        return im
+
+    events = list(times) + [t_speaker, t_line]
+    windows = [] if cont else [(t_speaker, t_speaker + rise_len), (t_line, t_line + 0.35)]
+    return [(frame(t), layer, t) for t in sample_times(dur, events, windows)]
+
+
 NODE_STEP, NODE_H = 140, 64
 
 
@@ -701,8 +947,12 @@ LINE_SHADOW_BLUR, LINE_SHADOW_DROP, LINE_SHADOW_ALPHA = 3, 3, 110
 _PLATES = {}
 
 
-def lay(im, plate, xy):
-    """Lay an RGBA plate on im (RGB or RGBA) with its top-left at xy."""
+def lay(im, plate, xy, opacity=1.0):
+    """Lay an RGBA plate on im (RGB or RGBA) with its top-left at xy; opacity
+    scales the plate's own alpha."""
+    if opacity < 1.0:
+        plate = plate.copy()
+        plate.putalpha(plate.getchannel("A").point(lambda v: int(v * opacity)))
     if im.mode == "RGBA":
         im.alpha_composite(plate, (int(xy[0]), int(xy[1])))
     else:
@@ -1951,7 +2201,9 @@ def clip_to_video(scene, dur, work, name):
 def render_shot(sh, dur, work, name, warnings):
     if sh.get("clip"):
         return clip_to_video(sh, dur, work, name)
-    if sh.get("card"):
+    if sh.get("quote"):
+        stages = render_quote(sh, dur)
+    elif sh.get("card"):
         stages = render_card(sh, dur)
     elif sh.get("stat") and sh["stat"].get("motion_clip"):
         return stages_over_clip(render_stat(sh, dur), sh["stat"]["motion_clip"],
@@ -1982,7 +2234,7 @@ def render_shot(sh, dur, work, name, warnings):
     move = sh.get("_run_move", sh.get("move")) if sh.get("image") and not sh.get("card") else None
     bg = story_background(sh["_background"]) if sh.get("_background") else None
     return stages_to_video(stages, dur, work, name, creep=sh.get("_run_creep", sh.get("creep", "in")),
-                           grain=not sh.get("image"), move=move,
+                           grain=not (sh.get("image") or (sh.get("quote") or {}).get("full_bleed")), move=move,
                            keep_rect=sh.get("_keep_rect"), band_top=sh.get("_band_top", SAFE_TOP),
                            run_off=sh.get("_run_off", 0), run_frames=sh.get("_run_frames"),
                            hold=bool(sh.get("_run_hold")), bg=bg, bg_start=sh.get("_reel_start", 0.0))

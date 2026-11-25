@@ -35,7 +35,7 @@ from reel_render import (still_layout, key_times, lit_count, timeline_layout, x_
 
 def kind_of(sh):
     """The renderer a shot goes to (same order as render_shot)."""
-    for k in ("clip", "card", "stat", "diagram", "timeline", "summary", "end_card", "image"):
+    for k in ("clip", "quote", "versus", "stat", "diagram", "timeline", "summary", "end_card", "image"):
         if sh.get(k):
             return "still" if k == "image" else k
     return "plain"
@@ -105,6 +105,13 @@ class Continuity:
                 if p and p.get("image") == sh.get("image") and p.get("highlight") == hl:
                     sh["_statement_lit"] = prev["end"]["lit"]
                 rec["end"]["lit"] = lit_count(key_times(sh, hl.get("text", ""), dur), dur)
+        elif kind == "quote":
+            qt, pq = sh["quote"], (p or {}).get("quote", {})
+            if p and all(qt.get(k) == pq.get(k) for k in ("outlet", "headline", "key_sentence",
+                                                           "image", "full_bleed")):
+                sh["_statement_lit"] = prev["end"]["lit"]
+                rec["run"] = same_creep
+            rec["end"]["lit"] = lit_count(key_times(sh, qt["key_sentence"], dur), dur)
         elif kind == "card":
             c, pc = sh["card"], (p or {}).get("card", {})
             if p and all(c.get(k) == pc.get(k) for k in ("outlet", "headline", "key_sentence",

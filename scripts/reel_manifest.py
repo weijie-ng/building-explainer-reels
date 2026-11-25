@@ -5,7 +5,7 @@ from reel_common import *  # noqa: F401,F403
 
 # Keys that belong to one visual. A shot never inherits these from its scene;
 # headline and yellow_words do inherit, so shots can share the scene headline.
-VISUAL_KEYS = ("image", "fit_image", "clip", "card", "diagram", "end_card",
+VISUAL_KEYS = ("image", "fit_image", "clip", "card", "quote", "versus", "diagram", "end_card",
                "timeline", "keep",
                "image_source", "full_bleed", "clip_mask",
                "clip_start", "clip_end", "move", "summary", "schematic", "stat", "wipe",
@@ -88,6 +88,54 @@ def highlight_problems(s):
             highlight_words(Image.open(s["image"]).convert("RGB"), boxes, hl["text"])
         except ValueError as e:
             problems.append(str(e))
+    return problems
+
+
+QUOTE_REQUIRED = ("outlet", "date", "headline", "key_sentence", "speaker", "image", "image_source")
+QUOTE_MAX_HEADLINE_WORDS = 10
+QUOTE_MAX = 2                # quote shots per reel
+OTHER_VISUALS = ("image", "clip", "diagram", "stat", "timeline", "summary", "end_card", "card", "versus")
+
+
+def quote_problems(s, in_hook):
+    """Why a shot's 'quote' can't be drawn, as messages (validate adds the scene)."""
+    q = s["quote"]
+    if not isinstance(q, dict):
+        return ["quote must be an object: outlet, date, headline, key_sentence, speaker, image, "
+                "image_source."]
+    problems = []
+    missing = [k for k in QUOTE_REQUIRED if not q.get(k)]
+    if missing:
+        problems.append(f"quote needs {', '.join(missing)}; a quote always shows a real photo; "
+                        "with none, see SKILL.md \"Statement shots\".")
+    if q.get("headline"):
+        n = len(q["headline"].replace("…", " ").split())
+        if n > QUOTE_MAX_HEADLINE_WORDS:
+            problems.append(f"quote headline has {n} words; the limit is {QUOTE_MAX_HEADLINE_WORDS}. "
+                            "Trim it to a verbatim excerpt, marking cut words with an ellipsis.")
+        else:
+            _, hl = headline_lines(f"\u201c{q['headline']}\u201d")
+            if len(hl) > HEADLINE_MAX_LINES:
+                problems.append(f"quote headline {q['headline']!r} needs {len(hl)} lines in "
+                                f"quotation marks; the limit is {HEADLINE_MAX_LINES}. Shorten the "
+                                "excerpt.")
+    if q.get("image") and not os.path.exists(q["image"]):
+        problems.append(f"quote image not found: {q['image']}")
+    if s.get("material") != "recreated":
+        problems.append("a quote is drawn from an article and its photo is credited; set material "
+                        "to \"recreated\".")
+    if "keep" in q:
+        k = q["keep"]
+        if not (isinstance(k, list) and len(k) == 4 and all(0 <= v <= 1 for v in k)
+                and k[0] < k[2] and k[1] < k[3]):
+            problems.append("quote 'keep' must be [x0, y0, x1, y1] as fractions of the image "
+                            f"with x0 < x1 and y0 < y1, got {k!r}.")
+    if in_hook and not q.get("full_bleed"):
+        problems.append("only a full-bleed quote may open the reel; add \"full_bleed\": true to "
+                        "the quote, or open on something that fills the frame.")
+    others = [k for k in OTHER_VISUALS if s.get(k)]
+    if others:
+        problems.append(f"a shot has one visual: quote can't share a shot with {', '.join(others)}.")
     return problems
 
 
@@ -420,8 +468,8 @@ def validate(scenes, args, man=None):
                                 "of the manifest).")
         if s.get("body"):
             warnings.append(f"scene {sid}: 'body' dropped (no double text); keep it in narration.")
-        has_visual = any(s.get(k) for k in ("image", "clip", "card", "diagram", "summary",
-                                            "timeline", "stat"))
+        has_visual = any(s.get(k) for k in ("image", "clip", "card", "quote", "versus", "diagram",
+                                            "summary", "timeline", "stat"))
         if pl is not None:
             if not (isinstance(pl, dict) and pl.get("kind") in PLANNED_KINDS
                     and pl.get("placement") and pl.get("visual")):
@@ -432,7 +480,8 @@ def validate(scenes, args, man=None):
                 errors.append(f"scene {sid}: still planned ({pl['visual']!r}), and this stage "
                               "renders it. Put in its approved asset, following the planned "
                               "placement, and remove 'planned' (SKILL.md, \"User in the loop\").")
-            elif any(s.get(k) for k in ("image", "clip", "card", "diagram", "timeline", "stat")) \
+            elif any(s.get(k) for k in ("image", "clip", "card", "quote", "versus", "diagram",
+                                        "timeline", "stat")) \
                     or (s.get("end_card") and s.get("pointer")):
                 warnings.append(f"scene {sid}: has its visual; remove 'planned'.")
         elif s.get("end_card") and s.get("pointer") is None:
@@ -445,7 +494,8 @@ def validate(scenes, args, man=None):
         for key in ("image", "clip", "audio"):
             if s.get(key) and not os.path.exists(s[key]):
                 errors.append(f"scene {sid}: {key} file not found: {s[key]}")
-        for path in (s.get("image"), (s.get("card") or {}).get("image")):
+        for path in (s.get("image"), (s.get("card") or {}).get("image"),
+                     (s.get("quote") or {}).get("image") if isinstance(s.get("quote"), dict) else None):
             if path and os.path.exists(path):
                 problem = image_problem(path)
                 if problem:
@@ -463,7 +513,7 @@ def validate(scenes, args, man=None):
                 errors.append(f"scene {sid}: headline {s['headline']!r} needs {len(hl)} lines; the "
                               f"limit is {HEADLINE_MAX_LINES} (about 40 characters). Keep who + what, "
                               "drop the rest to the caption.")
-            elif len(s["headline"].split()) < 3 and not s.get("card"):
+            elif len(s["headline"].split()) < 3 and not s.get("quote"):
                 warnings.append(f"scene {sid}: headline {s['headline']!r} has under 3 words; check "
                                 "a viewer reading only it knows who did what (SKILL.md, Headlines).")
         if s.get("card") and not all(s["card"].get(k) for k in ("outlet", "headline")):
@@ -480,6 +530,8 @@ def validate(scenes, args, man=None):
         if s.get("card") and i == 0 and j == 0 and not card_img:
             errors.append(f"scene {sid}: a headline card that opens the reel needs a representative "
                           "'image' on the card (see SKILL.md, Headline cards).")
+        if s.get("quote") is not None:
+            errors += [f"scene {sid}: {e}" for e in quote_problems(s, i in hook)]
         if s.get("diagram") and not s["diagram"].get("nodes"):
             errors.append(f"scene {sid}: diagram needs 'nodes'.")
         mc = (s.get("diagram") or {}).get("motion_clip")
@@ -618,6 +670,17 @@ def validate(scenes, args, man=None):
             errors.append(f"scene {scene.get('id', f'#{i}')}: pointer photo {photo} is shown as "
                           "disinformation in this reel; the end card never shows false material. "
                           "Leave 'photo' out to use the outlet tile.")
+    for i, j, scene, s in units:
+        qi = (s.get("quote") or {}).get("image") if isinstance(s.get("quote"), dict) else None
+        if qi and same_file(qi) in false_files:
+            errors.append(f"scene {scene.get('id', f'#{i}')}: quote image {qi} is shown as "
+                          "disinformation in this reel; a quote never shows false material. "
+                          "Use another photo.")
+    quotes = {(s["quote"].get("headline"), s["quote"].get("key_sentence")) for _, _, _, s in units
+              if isinstance(s.get("quote"), dict)}
+    if len(quotes) > QUOTE_MAX:
+        warnings.append(f"{len(quotes)} quotes in the reel; the limit is {QUOTE_MAX}. Keep the "
+                        "strongest statements and show the rest in the narration.")
     if man.get("loop_back", True) and len(scenes) > 1:
         problem = loop_back_problem(scenes)
         if problem:
@@ -686,6 +749,7 @@ def load_manifest(path):
         for key in ("image", "clip", "audio"):
             resolve(s, key)
         resolve(s.get("card"), "image")
+        resolve(s.get("quote"), "image")
         resolve(s.get("pointer"), "photo")
         resolve(s.get("diagram"), "motion_clip")
     return man

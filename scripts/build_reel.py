@@ -583,6 +583,8 @@ class Build:
         keys = []
         for n, (i, j, sh, dur, name) in enumerate(plan):
             assets = [sh.get("image"), sh.get("clip"), (sh.get("card") or {}).get("image"),
+                      (sh.get("quote") or {}).get("image"),
+                      ((sh.get("versus") or {}).get("claim") or {}).get("image"),
                       (sh.get("diagram") or {}).get("motion_clip"),
                       (sh.get("stat") or {}).get("motion_clip"),
                       (sh.get("pointer") or {}).get("photo") if isinstance(sh.get("pointer"), dict) else None]
@@ -640,8 +642,8 @@ class Build:
             if i not in indices:
                 continue
             n = frames_for(dur)
-            visual = next((k for k in ("clip", "image", "card", "stat", "diagram", "timeline",
-                                       "summary", "end_card") if sh.get(k)), "plain")
+            visual = next((k for k in ("clip", "quote", "versus", "image", "stat", "diagram",
+                                       "timeline", "summary", "end_card") if sh.get(k)), "plain")
             rows.append({"beat": self.scenes[i].get("id"), "shot": j + 1,
                          "start": round(t / FPS, 3), "end": round((t + n) / FPS, 3), "frames": n,
                          "visual": visual, "move": sh.get("move"), "material": sh.get("material"),

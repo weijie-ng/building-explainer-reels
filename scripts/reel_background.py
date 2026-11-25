@@ -442,6 +442,10 @@ def uses_background(sh):
     inset."""
     if sh.get("clip") or sh.get("diagram"):
         return False
+    if sh.get("quote"):
+        return not sh["quote"].get("full_bleed")
+    if sh.get("versus"):
+        return True
     if sh.get("card"):
         return not sh["card"].get("image")
     if sh.get("stat"):

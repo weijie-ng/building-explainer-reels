@@ -33,7 +33,7 @@ def shot_kind(sh):
         return "end"
     if sh.get("clip"):
         return "video"
-    if any(sh.get(k) for k in ("card", "diagram", "timeline", "stat")):
+    if any(sh.get(k) for k in ("card", "quote", "versus", "diagram", "timeline", "stat")):
         return "built"
     if sh.get("image"):
         return "still"
