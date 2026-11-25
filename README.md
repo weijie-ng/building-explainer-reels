@@ -98,7 +98,7 @@ The other scripts:
 | `SKILL.md` | the skill: reporting structure, tone and sourcing, visual spec, workflow and verification gate |
 | `references/` | detail the agent reads at the step that needs it: asset gathering, AI video, the end card, the story background, diagrams and clips, the verification checklist, the reference format and two case studies |
 | `scripts/` | the build (`build_reel.py` and its `reel_*.py` modules) and the standalone checks above |
-| `examples/sample-manifest.json` | a manifest showing each kind of shot: clips, images, a headline card, the diagram, a stat, the timeline and the end card |
+| `examples/sample-manifest.json` | a manifest showing each kind of shot: clips, images, the four statement shots (a highlighted screenshot, a quote shot, claim vs denial, the denial on the chain), the diagram, a stat, the timeline and the end card |
 
 ## Limits
 

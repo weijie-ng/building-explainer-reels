@@ -23,7 +23,7 @@ A find counts only when it is **related**: it shows the people, organisations, p
   Make AI material a video by default: an AI still is only the start frame you check and then animate (SKILL.md, "AI material", and `references/ai-video.md`). An AI still left still is the weakest moving shot there is, so log why video didn't work. See "AI material" in SKILL.md for the limits.
 - **A figure is a stat shot.** When a line lands on a sourced figure (a score, a count, a date, "0 of 5"), show it as a `stat` rather than a picture: it arrives on the word and carries its source label. Two or three related figures said together (posts and the views they drew, a sum stolen and the share recovered) can share one stat shot, each landing on its own word. Figures about different things (a severity score, then a count of firewalls) get a shot each.
 - **Weigh trust.** Viewers trust a labelled AI visual less, even when it is accurate. So don't use AI where a real image carries the line just as well.
-- **Headline card**, only when no real find works and AI can't show the line. It is the weakest shot (a headline on plain blue); at most 2 per reel, not counting the end card.
+- **A statement or denial** the line rests on gets its shot in the order SKILL.md "Statement shots" gives.
 
 **3. Check the reel as a whole.**
 - Something on screen changes every 2–6s: a cut, a move, a highlight, or a node or graphic build.
@@ -44,7 +44,7 @@ Record each asset's file, source, date and licence there too. The verifier check
 2. Use the same article's lead image, or an inline photo or chart.
 3. Use another source's image, or a shorter post stating the same claim.
 4. Use AI.
-5. Use a headline card, only after steps 1–4. Note each attempt in the asset log.
+5. Crop to the sentence and highlight it (`highlight`), only after steps 1–4. Note each attempt in the asset log.
 
 **Downloading and checking images.**
 - **Download as JPEG or PNG.** Image CDNs pick the format from the request, so a `.png` URL can return AVIF or WebP, which the build can't read. Send `Accept: image/jpeg`, or change `f_auto` to `f_jpg` in Cloudinary-style URLs.
@@ -61,6 +61,7 @@ Record each asset's file, source, date and licence there too. The verifier check
 - **Re-read the page when you capture it.** Pages change: a headline figure updated between research and capture is a fact to update in facts.md, not a detail to ignore.
 - **Never put a screenshot under a headline or line it doesn't support.** An analyst's headline naming a culprit doesn't belong under a line stating it as fact.
 - **Little to no text on screen besides the headline and caption.** The headline and caption already carry the claim, so the visual behind them should be an image to look at, not a page to read. Prefer a photo, logo, chart or graphic. When a screenshot is the receipt, crop the image itself to the account name plus the one or two lines that state the claim (about 25 words at most). Never show a whole post, a paragraph, or several posts.
+- **Highlighting the quoted sentence** (`highlight`; SKILL.md, "Statement shots"). Copy `text` exactly as the image writes it. Measure `boxes` on the image as you measure `keep`: one tight box per line of the sentence, in reading order, as fractions of the image, all inside `keep`. The build finds each word inside the boxes and stops when it finds a different number of words from `text`; adjust the boxes until it matches. When it can't split a line (tight letter spacing, figures), give one box per word instead.
 - **No screen jumps.** At most one text screenshot per beat, and never two text screenshots back to back; put a photo, graphic or diagram between them. Several fast cuts between text-heavy frames make the screen jump and are unreadable.
 
 A plain article photo or thumbnail is shown with outlet and date; it is not a screenshot of the page, so don't call it one.

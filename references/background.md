@@ -4,7 +4,7 @@ Details for SKILL.md "Background": the presets, how to pick one, and the custom 
 
 ## What it is
 
-Plain blue behind a headline card, a stat or the end card makes the shot read as a slide. So every reel sets one story background in the manifest:
+Plain blue behind a quote shot, a stat or the end card makes the shot read as a slide. So every reel sets one story background in the manifest:
 
 ```json
 "background": {"preset": "posts"}
@@ -13,7 +13,7 @@ Plain blue behind a headline card, a stat or the end card makes the shot read as
 The build draws it with code; it is not AI. It is made of faint flat shapes in two fixed tints of the reel's blue: about 10% white for bodies (cards, pages, pipes, grid) and 22% for details (bars, avatars, links, flow, the chart line). The tints are set in `scripts/reel_background.py`, so neither a preset nor a custom shape can come out loud enough to compete with the headline. Bars stand in for text, so nothing in it can be read.
 
 It plays behind every shot that would otherwise show plain blue:
-- headline cards without an image;
+- quote shots that aren't full-bleed, and claim vs denial;
 - stat shots without a motion clip;
 - the timeline;
 - the end card, with or without summary panels;
@@ -90,4 +90,4 @@ It is drawn, not generated, so it needs no AI label and doesn't count as an AI s
 
 - The dry run warns when shots would sit on plain blue and the manifest has no `background`, listing them.
 - It stops on an unknown preset or a malformed custom shape.
-- Look at one frame of each graphic shot: every headline, caption, card line, stat label and timeline event must read clearly over the shapes (verifier D11).
+- Look at one frame of each graphic shot: every headline, caption, statement or end-card line, stat label and timeline event must read clearly over the shapes (verifier D11).

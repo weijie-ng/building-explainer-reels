@@ -18,6 +18,14 @@ The build plays the clip as the base layer, tinted toward the background blue, a
 2. On a PASS, use the clip as the shot's `clip` with `"material": "diagram"`, `"clip_end": <usable_end>`, and `clip_start` chosen so the event you need (the cross) lands on the narrated word; the shot holds the last faithful frame after `clip_end`. Look at the strip: an event must be what the narration says, at the place it says.
 3. On a FAIL, don't use it. Animate those moves in the build instead (the reveal and the ✗ on the narrated word), with an AI motion clip behind the diagram for movement.
 
+**Naming the denial on the ✗ (`deny`).** When a denial breaks a link of the chain (the rule is in SKILL.md, "Statement shots"), add `deny` to the ✗ shot of that link (`"stage": "X"`; the build refuses it on any other stage):
+- `quote`: the denial's own words, a short excerpt verbatim from facts.md (the build adds the quotation marks);
+- `who`: who said it;
+- `source`: the outlet and date that reported it;
+- `word`: the narration word that says the denial. The ✗ lands as it is spoken, and the callout just after; without it, the ✗ isn't tied to the voice.
+
+A later shot that continues the diagram repeats `deny`, or the callout disappears at the cut. When the callout doesn't fit beside the chain, the build stops: shorten `quote` or `who`.
+
 ## Someone's post
 
 A clip an account posted (a reel, TikTok, Short or other video the narration attributes to them) is the receipt of what they posted, so it is shown as their post: whole, in its own shape, with their account above it. Filling the frame with it goes wrong three ways:
