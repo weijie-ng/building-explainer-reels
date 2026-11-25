@@ -393,8 +393,11 @@ def social_problems(s, in_hook, section):
             k = 0
             for g_i, g in enumerate(gs):
                 if not isinstance(g, dict):
-                    problems.append(f"camp group {g_i + 1} must be an object: posts, light.")
+                    problems.append(f"camp group {g_i + 1} must be an object: label, posts, light.")
                     continue
+                if not isinstance(g.get("label"), str) or not g["label"].strip():
+                    problems.append(f"camp group {g_i + 1} needs 'label': what that side said, e.g. "
+                                    "SOME BLAMED SINGAPORE.")
                 ok = need_light(g.get("light"), f"camp group {g_i + 1}")
                 if "cue" in g and not _run_in(g["cue"], narr):
                     problems.append(f"camp group {g_i + 1} cue {g['cue']!r} not found in the shot's "

@@ -215,20 +215,22 @@ RUMOUR_W, RUMOUR_PX, RUMOUR_GAP = 640, 24, 22
 RUMOUR_HEAD = Head(20, 20, 54, 23, 18, 38, RUMOUR_PX)
 FIT_ERROR = "social {}: the cards don't fit above y=1030; show shorter excerpts or fewer posts."
 
-# Comments under the news: the outlet's post as a card, its comments on it.
+# Comments under the news: the outlet's post as a card, its comments on it. Set
+# tighter than the other cards so three comments fit under a 2-line headline.
 OUTLET_W, OUTLET_PX = 640, 24
-OUTLET_HEAD = Head(20, 20, 56, 24, 19, 38, OUTLET_PX)
-OUTLET_SIZE, OUTLET_LH = 27, 36     # the outlet's text, bold
-OUTLET_PHOTO_H = 120
-LABEL_H = 46                  # the "Most relevant comments" row under the photo
-COMMENT_AV, COMMENT_AV_Y = 46, 4    # a comment's avatar, at the card's text column
-COMMENT_BUB_X = 58            # its bubble starts this far right of the avatar's left edge...
+OUTLET_HEAD = Head(20, 16, 48, 22, 17, 34, OUTLET_PX)
+OUTLET_SIZE, OUTLET_LH = 25, 32     # the outlet's text, bold
+OUTLET_GAP = 12               # the head to the text, the text (or its last line under it) to the photo
+OUTLET_PHOTO_H = 84
+LABEL_H, LABEL_SIZE, LABEL_Y = 36, 17, 10   # the "Most relevant comments" row: height, type, text top
+COMMENT_AV, COMMENT_AV_Y = 40, 2    # a comment's avatar, at the card's text column
+COMMENT_BUB_X = 52            # its bubble starts this far right of the avatar's left edge...
 COMMENT_BUB_W = OUTLET_W - 2 * OUTLET_PX - COMMENT_BUB_X   # ...and runs to the card's padding
-COMMENT_IN, COMMENT_TOP = 16, 12    # the bubble's side padding; its name's top
-COMMENT_NAME_SIZE, COMMENT_NAME_LH = 20, 26
-COMMENT_SIZE, COMMENT_LH = 27, 35
-COMMENT_FOOT, COMMENT_GAP = 16, 12  # under a bubble's text; between bubbles
-COMMENTS_FOOT = 10            # under the last bubble
+COMMENT_IN, COMMENT_TOP = 16, 10    # the bubble's side padding; its name's top
+COMMENT_NAME_SIZE, COMMENT_NAME_LH = 18, 22
+COMMENT_SIZE, COMMENT_LH = 25, 31
+COMMENT_FOOT, COMMENT_GAP = 12, 10  # under a bubble's text; between bubbles
+COMMENTS_FOOT = 8             # under the last bubble
 
 # A short post as a chip: the avatar at the top-left, the name and icon on the
 # first row, the text under them, wrapped to at most CHIP_MAX_LINES.
@@ -241,7 +243,7 @@ CHIP_FOOT = 12                # under the text, without a FALSE line
 CHIP_RADIUS = 20
 CHIP_MAX_LINES = 2
 VOICES_W, CAMPS_W = 470, 500  # the chips' text width at most
-CHIP_GAP = 14                 # between voices
+CHIP_GAP = 10                 # between voices
 VOICE_STAGGER = 26            # each voice steps this far in from its side, in turn
 CAMP_CHIP_X = 64              # a camp's chips sit indented under its name tag (at x = 40)
 TAG_GAP, CAMP_CHIP_GAP, CAMP_GAP = 12, 12, 30   # tag to chips; between chips; between camps
@@ -829,7 +831,7 @@ def outlet_plate(o, L):
         false_line(plate, pad + OUTLET_PX, pad + L["false_y"], col, o.get("debunked_by", ""))
     y = pad + L["label_y"]
     d.line([(pad, y), (pad + OUTLET_W, y)], fill=RULE, width=2)
-    d.text((pad + OUTLET_PX, y + 14), L["label"], font=font(BOLD, 18), fill=MUTED)
+    d.text((pad + OUTLET_PX, y + LABEL_Y), L["label"], font=font(BOLD, LABEL_SIZE), fill=MUTED)
     return plate, pad
 
 
@@ -855,13 +857,13 @@ def comments_layout(sh):
         rows = [_comment_rows(p) for p in posts]
     except ValueError as e:
         raise ValueError(R.scene_tag(sh) + "social comments: " + str(e)) from None
-    text_y = OUTLET_HEAD.y + head["h"] + 14
+    text_y = OUTLET_HEAD.y + head["h"] + OUTLET_GAP
     trans_y = text_y + len(text) * OUTLET_LH
     end = trans_y + trans_h
     false_y = None
     if false_h is not None:
         false_y, end = end + FALSE_AT, end + FALSE_AT + false_h
-    photo_y = end + 14
+    photo_y = end + OUTLET_GAP
     label_y = photo_y + OUTLET_PHOTO_H
     y = label_y + LABEL_H
     at = []
