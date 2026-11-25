@@ -609,14 +609,23 @@ def glass(im, box, alpha=GLASS_ALPHA, radius=GLASS_RADIUS):
     lay(im, panel, (x0, y0))
 
 
+NAME_TAG_SIZE = 24
+
+
+def name_tag_width(text):
+    """How wide the speaker's name tag is, in px."""
+    from PIL import Image, ImageDraw
+    tw = ImageDraw.Draw(Image.new("RGB", (8, 8))).textlength(text, font=font(BOLD, NAME_TAG_SIZE))
+    return int(tw + 34 + 22)
+
+
 def name_tag(text):
     """The speaker's name tag: a pill in the panel colour with a yellow dot."""
     from PIL import Image, ImageDraw
-    size = 24
+    size = NAME_TAG_SIZE
     f = font(BOLD, size)
-    tw = ImageDraw.Draw(Image.new("RGB", (8, 8))).textlength(text, font=f)
     h = size + 20
-    w = int(tw + 34 + 22)
+    w = name_tag_width(text)
     s = 4
     m = Image.new("L", (w * s, h * s), 0)
     ImageDraw.Draw(m).rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=h * s // 2, fill=255)
@@ -697,6 +706,43 @@ QUOTE_LINE_TIME = 0.35       # the line-and-dot grows over this, arriving with t
 QUOTE_PHOTO_H = (220, 380)   # the inset photo's height range
 QUOTE_SIZES = (30, 28, 26, 24)
 QUOTE_FIT_ERROR = "quote: the body and key sentence don't fit above y=1030; shorten 'body'."
+QUOTE_TAG_X = {False: 56, True: 40}    # the name tag's left edge: inset, full-bleed
+CREDIT_SIZE, CREDIT_LH = 18, 23        # the photo credit's type and line height
+CREDIT_STROKE = 2
+STROKE_MARGIN = 3                      # kept free beside a line drawn with a 2px stroke
+CREDIT_INSET = 14                      # the inset credit's distance from the photo's edges
+CREDIT_MAX_LINES = 2
+
+
+def scene_tag(scene):
+    """How a layout error names its shot."""
+    return f"scene {scene.get('id', '?')}: "
+
+
+def quote_room(full_bleed):
+    """(name tag room, credit width) of a quote, in px. Inset: the tag runs from
+    its x to the photo's right edge, and the credit sits inside the photo's top
+    right corner. Full-bleed: both have the column, x 40-680."""
+    if full_bleed:
+        return 680 - QUOTE_TAG_X[True], 640
+    return 680 - QUOTE_TAG_X[False], 640 - 2 * CREDIT_INSET
+
+
+def credit_lines(text, width):
+    """The photo credit wrapped to lines that fit `width` with their stroke."""
+    from PIL import Image, ImageDraw
+    return wrap(ImageDraw.Draw(Image.new("RGB", (8, 8))), text or "", font(REG, CREDIT_SIZE),
+                width - 2 * STROKE_MARGIN)
+
+
+def credit_overflows(text, width):
+    """True when the credit needs more than CREDIT_MAX_LINES lines in `width`
+    (or has a word too long for it)."""
+    from PIL import Image, ImageDraw
+    d, f = ImageDraw.Draw(Image.new("RGB", (8, 8))), font(REG, CREDIT_SIZE)
+    lines = credit_lines(text, width)
+    return len(lines) > CREDIT_MAX_LINES or any(
+        d.textlength(ln, font=f) > width - 2 * STROKE_MARGIN for ln in lines)
 
 
 def quote_header(scene):
@@ -718,26 +764,33 @@ def quote_header(scene):
 
 def quote_layout(scene):
     """Where everything of a quote shot sits: dict with size, lines, lh, panel,
-    photo (None in full-bleed), tag (x, y) and line_from. Raises ValueError when
-    the paragraph can't sit above KEEP_BOTTOM."""
+    photo (None in full-bleed), tag (x, y), line_from and credit (the photo
+    credit's lines as (text, right x, y), in frame coordinates: inside the inset
+    photo's top-right corner, or right-aligned above the full-bleed name tag).
+    Raises ValueError when the paragraph can't sit above KEEP_BOTTOM."""
     from PIL import Image, ImageDraw
     q = scene["quote"]
+    full = bool(q.get("full_bleed"))
     probe = ImageDraw.Draw(Image.new("RGB", (W, H)))
     max_w = 680 - QUOTE_PAD - QUOTE_TEXT_X
     ct = content_top(scene)
     bottom = KEEP_BOTTOM - 14
-    tag_h = 24 + 20
+    tag_h = NAME_TAG_SIZE + 20
+    credit = credit_lines(q.get("image_source", ""), quote_room(full)[1])
+    above = CREDIT_LH * max(len(credit) - 1, 0)     # the credit's lines above its last
     for size in QUOTE_SIZES:
         lines = para_layout(probe, q.get("body", ""), q["key_sentence"], size, max_w)
         lh = round(size * 1.42)
         panel_h = len(lines) * lh + 2 * QUOTE_PAD
-        if q.get("full_bleed"):
+        if full:
             panel_top = bottom - panel_h
             tag_y = panel_top - 14 - tag_h
-            if tag_y - 30 >= ct:             # room above the tag for the photo credit
+            if tag_y - 30 - above >= ct:     # room above the tag for the photo credit
                 return {"size": size, "lines": lines, "lh": lh, "photo": None,
-                        "panel": (40, panel_top, 680, bottom), "tag": (40, tag_y),
-                        "line_from": tag_y + tag_h}
+                        "panel": (40, panel_top, 680, bottom), "tag": (QUOTE_TAG_X[True], tag_y),
+                        "line_from": tag_y + tag_h,
+                        "credit": [(ln, 680 - STROKE_MARGIN, tag_y - 30 - above + CREDIT_LH * k)
+                                   for k, ln in enumerate(credit)]}
         else:
             ph_h = bottom - ct - panel_h - tag_h // 2 - 22
             if ph_h >= QUOTE_PHOTO_H[0]:
@@ -747,26 +800,30 @@ def quote_layout(scene):
                 return {"size": size, "lines": lines, "lh": lh,
                         "photo": (40, ct, 680, ct + ph_h),
                         "panel": (40, panel_top, 680, panel_top + panel_h),
-                        "tag": (56, tag_y), "line_from": tag_y + tag_h}
-    raise ValueError(QUOTE_FIT_ERROR)
+                        "tag": (QUOTE_TAG_X[False], tag_y), "line_from": tag_y + tag_h,
+                        "credit": [(ln, 680 - CREDIT_INSET, ct + CREDIT_INSET - 4 + CREDIT_LH * k)
+                                   for k, ln in enumerate(credit)]}
+    raise ValueError(scene_tag(scene) + QUOTE_FIT_ERROR)
 
 
-def photo_credit(im, text, right, y):
-    """The photo credit: regular 18px, right-aligned at `right`, dark stroke."""
+def photo_credit(im, credit, dx=0, dy=0):
+    """Draw the photo credit's lines, (text, right x, y) in frame coordinates
+    with im's top-left at (dx, dy): regular 18px, right-aligned, dark stroke."""
     from PIL import ImageDraw
-    f = font(REG, 18)
+    f = font(REG, CREDIT_SIZE)
     d = ImageDraw.Draw(im)
-    d.text((right - d.textlength(text, font=f), y), text, font=f, fill=SOURCE_TEXT,
-           stroke_width=2, stroke_fill=(0, 0, 0, 220))
+    for text, right, y in credit:
+        d.text((right - dx - d.textlength(text, font=f), y - dy), text, font=f, fill=SOURCE_TEXT,
+               stroke_width=CREDIT_STROKE, stroke_fill=(0, 0, 0, 220))
 
 
-def photo_card(q, box):
+def photo_card(q, box, credit):
     """The inset photo as a lifted card, cover-cropped to its box on the quote's
-    keep point, with the credit on its bottom-right: (layer, pad)."""
+    keep point, with the credit drawn on it: (layer, pad)."""
     from PIL import Image
     w, h = box[2] - box[0], box[3] - box[1]
     pic = cover_on_keep(q["image"], q.get("keep"), w, h)
-    photo_credit(pic, q["image_source"], w - 14, h - 30)
+    photo_credit(pic, credit, box[0], box[1])
     pad = 48
     layer = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
     paste_card(layer, pic, pad, pad)
@@ -821,9 +878,9 @@ def render_quote(scene, dur):
         base = cover_on_keep(q["image"], q.get("keep"))
         base.paste(Image.new("RGB", (W, H), BLACK), (0, 0),
                    scrim(max(head_y + 50, content_top(scene)), ty - 34))
-        photo_credit(base, q["image_source"], 680, ty - 30)
+        photo_credit(base, L["credit"])
     else:
-        card, cpad = photo_card(q, L["photo"])
+        card, cpad = photo_card(q, L["photo"], L["credit"])
 
     def p_of(t, start, length):
         return 1.0 if settled else prog(t, start, length)
@@ -887,19 +944,27 @@ def versus_layout(scene):
         tag_bottom = draw_tag(Image.new("RGBA", (W, H)), top, "DISINFORMATION POST", RED,
                               note=f"flagged by {claim['flagged']}")
         top = tag_bottom - 4
-    src_lines = wrap(d, claim["source"], font(MONO_BOLD, 18), HEADLINE_WRAP)
-    src_h = 26 * len(src_lines)
-    avail = den_top - 14 - src_h - 10 - top
     with Image.open(claim["image"]) as im:
         iw, ih = im.size
     k = claim.get("keep") or (0, 0, 1, 1)
     crop = (round(k[0] * iw), round(k[1] * ih), round(k[2] * iw), round(k[3] * ih))
     cw0, ch0 = crop[2] - crop[0], crop[3] - crop[1]
-    scale = min(640 / cw0, avail / ch0)
-    w, h = round(cw0 * scale), round(ch0 * scale)
+    # The source line starts at the claim's left edge and wraps before x 680.
+    # A narrower claim leaves it less room, and more lines leave the claim less
+    # height (so it narrows): rewrap until the two agree.
+    room = 640
+    for _ in range(10):
+        src_lines = wrap(d, claim["source"], font(MONO_BOLD, 18), room - STROKE_MARGIN)
+        src_h = 26 * len(src_lines)
+        avail = den_top - 14 - src_h - 10 - top
+        scale = min(640 / cw0, avail / ch0)
+        w, h = round(cw0 * scale), round(ch0 * scale)
+        x = 40 + (640 - w) // 2
+        if 680 - x >= room:
+            break
+        room = 680 - x
     if h < VERSUS_MIN_CLAIM_H:
-        raise ValueError(VERSUS_FIT_ERROR)
-    x = 40 + (640 - w) // 2
+        raise ValueError(scene_tag(scene) + VERSUS_FIT_ERROR)
     box = (x, top, x + w, top + h)
     return {"tag_bottom": tag_bottom, "claim": box, "crop": crop, "src_lines": src_lines,
             "src_y": box[3] + 10, "denial": (40, den_top, 680, den_top + den_h),
@@ -1201,7 +1266,8 @@ def deny_callout(scene):
     it and where it was reported. line_from and cy are where the yellow line
     joining the badge to the callout starts. The quote shrinks from 34px to 26
     and the attribution from 18 to 16 until the callout ends inside the column
-    (x 680); below that, or past the bottom safe area, it raises."""
+    (x 680); below that, or past the bottom safe area, it raises (naming the
+    next node when its width is what leaves no room)."""
     from PIL import Image, ImageDraw
     d = scene["diagram"]
     deny = d["deny"]
@@ -1215,21 +1281,32 @@ def deny_callout(scene):
     nxt_right = 0
     if cross_at + 1 < len(nodes):
         nxt_right = W / 2 + (probe.textlength(nodes[cross_at + 1], font=font(BOLD, 34)) + 37) / 2
-    x0 = max(W / 2 + dia / 2, nxt_right) + 18
+    x_badge = W / 2 + dia / 2 + 18
+    x0 = max(x_badge, nxt_right + 18)
     quote = "“" + deny["quote"].strip().strip("\"'“”‘’").strip() + "”"
     lines = [deny["who"], deny["source"]]
-    fits = False
-    for k in range(0, 9):
-        fq, fs = font(BOLD, 34 - k), font(MONO_BOLD, max(16, 18 - k // 2))
-        tw = max([probe.textlength(quote, font=fq)] + [probe.textlength(t, font=fs) for t in lines])
-        if x0 + tw + 28 <= 680:
-            fits = True
-            break
-    pw, ph = int(tw + 28), 14 + 38 + 8 + 24 * len(lines) + 10
+
+    def fit(left):
+        """(quote font, attribution font, width) of the largest size that ends
+        inside x 680 when the callout starts at `left`, or None."""
+        for k in range(0, 9):
+            fq, fs = font(BOLD, 34 - k), font(MONO_BOLD, max(16, 18 - k // 2))
+            tw = max([probe.textlength(quote, font=fq)] + [probe.textlength(t, font=fs) for t in lines])
+            if left + tw + 28 <= 680:
+                return fq, fs, tw
+        return None
+
+    sized = fit(x0)
+    ph = 14 + 38 + 8 + 24 * len(lines) + 10
     y = top + cross_at * step + box_h + 6
-    if not fits or y + ph > KEEP_BOTTOM:
-        raise ValueError("diagram deny: the callout doesn't fit beside the chain at 26px; "
-                         "shorten 'quote' or 'who'.")
+    if sized is None and x0 > x_badge and fit(x_badge) is not None:
+        raise ValueError(scene_tag(scene) + "diagram deny: the callout doesn't fit beside the next node "
+                         f"{nodes[cross_at + 1]!r} at 26px; shorten that node or 'quote' or 'who'.")
+    if sized is None or y + ph > KEEP_BOTTOM:
+        raise ValueError(scene_tag(scene) + "diagram deny: the callout doesn't fit beside the chain at "
+                         "26px; shorten 'quote' or 'who'.")
+    fq, fs, tw = sized
+    pw = int(tw + 28)
     plate = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
     glass(plate, (0, 0, pw, ph), alpha=235, radius=14)
     pd = ImageDraw.Draw(plate)

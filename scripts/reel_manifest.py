@@ -126,6 +126,15 @@ def quote_problems(s, in_hook):
                                 "excerpt.")
     if q.get("image") and not os.path.exists(q["image"]):
         problems.append(f"quote image not found: {q['image']}")
+    from reel_render import quote_room, name_tag_width, credit_overflows, CREDIT_MAX_LINES
+    tag_room, credit_width = quote_room(bool(q.get("full_bleed")))
+    if q.get("speaker") and name_tag_width(str(q["speaker"])) > tag_room:
+        problems.append(f"quote speaker {q['speaker']!r} makes a name tag "
+                        f"{name_tag_width(str(q['speaker']))}px wide where {tag_room}px fit; "
+                        "shorten 'speaker'.")
+    if q.get("image_source") and credit_overflows(str(q["image_source"]), credit_width):
+        problems.append(f"quote image_source {q['image_source']!r} doesn't fit the photo credit's "
+                        f"{CREDIT_MAX_LINES} lines; shorten 'image_source'.")
     if s.get("material") != "recreated":
         problems.append("a quote is drawn from an article and its photo is credited; set material "
                         "to \"recreated\".")
