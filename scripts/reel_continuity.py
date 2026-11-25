@@ -18,7 +18,11 @@ follower. What continues:
   different layout (a taller headline moves band_top): the image cannot carry
   on, so the follower starts its own creep from 100% and does not rerun the move.
 - quote: same outlet, headline, key sentence, image and full_bleed: starts with
-  the words that were lit at the end of the predecessor (_statement_lit).
+  the words that were lit at the end of the predecessor (_statement_lit), and
+  with the photo, name tag and line in if the predecessor's last frame had them
+  in (_statement_settled); otherwise they animate as in a fresh shot.
+- highlight: same image and highlight: the same, with the dim already on only
+  if the predecessor's last frame had finished it.
 - timeline: the event list repeats the earlier events: they are drawn at once
   (_timeline_shown) at the run's common spacing (_timeline_extra); only new
   ones appear.
@@ -30,7 +34,7 @@ Stills, quotes, diagrams, timelines and summaries also continue the base creep."
 
 from reel_common import *  # noqa: F401,F403
 from reel_render import (still_layout, key_times, lit_count, timeline_layout, x_stage,
-                         summary_panels_shown)
+                         summary_panels_shown, statement_settled)
 
 
 def kind_of(sh):
@@ -104,14 +108,18 @@ class Continuity:
             if hl:
                 if p and p.get("image") == sh.get("image") and p.get("highlight") == hl:
                     sh["_statement_lit"] = prev["end"]["lit"]
+                    sh["_statement_settled"] = prev["end"]["settled"]
                 rec["end"]["lit"] = lit_count(key_times(sh, hl.get("text", ""), dur), dur)
+                rec["end"]["settled"] = statement_settled(sh, dur)
         elif kind == "quote":
             qt, pq = sh["quote"], (p or {}).get("quote", {})
             if p and all(qt.get(k) == pq.get(k) for k in ("outlet", "headline", "key_sentence",
                                                            "image", "full_bleed")):
                 sh["_statement_lit"] = prev["end"]["lit"]
+                sh["_statement_settled"] = prev["end"]["settled"]
                 rec["run"] = same_creep
             rec["end"]["lit"] = lit_count(key_times(sh, qt["key_sentence"], dur), dur)
+            rec["end"]["settled"] = statement_settled(sh, dur)
         elif kind == "timeline":
             ev, pev = sh["timeline"]["events"], ((p or {}).get("timeline") or {}).get("events", [])
             if p and pev and ev[:len(pev)] == pev:

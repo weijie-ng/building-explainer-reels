@@ -269,6 +269,8 @@ Each kind's rules:
 
 Each statement is shown once. A highlighted screenshot or quote shot may carry on into the next shot (a super change); claim vs denial doesn't continue across a cut.
 
+A denial is not the last thing said in its shot: the narration carries on past it (who said it, or the next point), so the ✗ and the callout hold on screen.
+
 **Diagram.** One chain, with nodes revealed on the narrated word: the same measured word time that turns that word yellow in the caption, so the node and the word change on the same frame. When the diagram continues over several shots, nodes already shown stay on screen (a later shot whose node list starts with the earlier nodes continues it), the spacing is the same in every shot, and a ✗ already drawn stays drawn. The node column starts below the caption band, and the build tightens the spacing so up to five nodes end above y=1030. Each link carries the status of the claim it represents. When a link is denied or disproved, a red ✗ appears on it when the denial is narrated. Check every node name against the facts sheet.
 
   The chain figure a source draws is a receipt, not the reel's diagram. Give every diagram an AI motion clip behind it (unless the nodes fill the frame too tightly for it to show), made from `--stage diagram-brief`, and never ask the AI to draw the diagram or its words. An AI animation of a finished diagram is used only for the span `scripts/check_ai_animation.py` measures as faithful. How to do each is in `references/graphics-and-clips.md`.

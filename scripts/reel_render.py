@@ -361,6 +361,17 @@ def highlight_words(pic, boxes, text):
                      "Draw one box per line, tight to the line, or one box per word.")
 
 
+def highlight_timing(scene, dur):
+    """(key word times, dim start, dim end) of a highlight, in shot time. The
+    dim is on from the first frame when the previous shot already finished it
+    (_statement_settled)."""
+    kt = key_times(scene, scene["highlight"]["text"], dur)
+    if scene.get("_statement_settled"):
+        return kt, 0.0, 0.0
+    t_dim = max(kt[0] - HIGHLIGHT_DIM_LEAD, 0.0)
+    return kt, t_dim, t_dim + HIGHLIGHT_DIM_TIME
+
+
 def render_highlight(scene, dur, warnings):
     """Stages for a still whose quoted words are marked like a highlighter on the
     spoken times while the rest of the image dims. Drawn into the still's base, so
@@ -375,10 +386,9 @@ def render_highlight(scene, dur, warnings):
              for b in hl["boxes"]]
     words = highlight_words(pic.convert("RGB"), hl["boxes"], hl["text"])
     dark = [is_dark(pic, b) for b in boxes]
-    kt = key_times(scene, hl["text"], dur)
-    cont = "_statement_lit" in scene
+    kt, t_dim, _ = highlight_timing(scene, dur)
+    settled = bool(scene.get("_statement_settled"))
     lit0 = min(int(scene.get("_statement_lit", 0)), len(words))
-    t_dim = max(kt[0] - HIGHLIGHT_DIM_LEAD, 0.0)
 
     def scr(px, py):
         return x + s * px, y + s * py
@@ -393,7 +403,7 @@ def render_highlight(scene, dur, warnings):
 
     def frame(t):
         im = base.copy()
-        dim = 1.0 if cont else prog(t, t_dim, HIGHLIGHT_DIM_TIME)
+        dim = 1.0 if settled else prog(t, t_dim, HIGHLIGHT_DIM_TIME)
         if dim > 0:
             im.paste(black, (0, 0), hole.point(lambda v: round(v * HIGHLIGHT_DIM_ALPHA * dim / 255)))
         for bi, b in enumerate(boxes):
@@ -426,7 +436,7 @@ def render_highlight(scene, dur, warnings):
         return im
 
     windows = [(t, t + HIGHLIGHT_SWEEP) for t in kt]
-    if not cont:
+    if not settled:
         windows.append((t_dim, t_dim + HIGHLIGHT_DIM_TIME))
     times = sample_times(dur, [t_dim] + kt, windows)
     return [(frame(t), layer, t) for t in times]
@@ -471,6 +481,23 @@ def word_time(scene, word, default):
     target = _norm_word(word)
     if wt and len(wt) == len(words) and target in words:
         return max(wt[words.index(target)] - scene.get("_shot_start", 0.0), 0.0)
+    return default
+
+
+def phrase_time(scene, phrase, dur, default):
+    """Shot time at which the whole `phrase` is first spoken, its words in a
+    row (normalised as key_times does): 0.0 when that is before the shot
+    starts; `default` when it is after the shot ends, absent, or the word
+    times do not line up with the narration."""
+    words = [_norm_word(w) for w in scene.get("narration", "").split()]
+    wt = scene.get("_word_times")
+    pn = [_norm_word(w) for w in (phrase or "").split()]
+    n = len(pn)
+    if n and all(pn) and wt and len(wt) == len(words):
+        for a in range(len(words) - n + 1):
+            if words[a:a + n] == pn:
+                t = wt[a] - scene.get("_shot_start", 0.0)
+                return default if t >= dur else max(t, 0.0)
     return default
 
 
@@ -666,6 +693,7 @@ def grow_line(im, x, y0, y1, p, dot=True):
 QUOTE_PAD = 24               # panel padding
 QUOTE_TEXT_X = 104           # the paragraph starts right of the line-and-dot
 QUOTE_LINE_X = 76
+QUOTE_LINE_TIME = 0.35       # the line-and-dot grows over this, arriving with the key sentence
 QUOTE_PHOTO_H = (220, 380)   # the inset photo's height range
 QUOTE_SIZES = (30, 28, 26, 24)
 QUOTE_FIT_ERROR = "quote: the body and key sentence don't fit above y=1030; shorten 'body'."
@@ -745,6 +773,35 @@ def photo_card(q, box):
     return layer, pad
 
 
+def quote_timing(scene, dur):
+    """When a quote shot's parts move, in shot time: dict with times (each key
+    word lights), speaker (the photo and name tag start rising: when the whole
+    speaker is named, but early enough to be in before the line reaches the key
+    sentence; from the first frame when the speaker isn't named), rise (how long
+    they take), line (the line-and-dot starts growing), end (all of them in) and
+    settled. All start at 0.0, already in, when the previous shot finished them
+    (_statement_settled)."""
+    q = scene["quote"]
+    times = key_times(scene, q["key_sentence"], dur)
+    rise = 0.3 if q.get("full_bleed") else 0.4
+    if scene.get("_statement_settled"):
+        return {"times": times, "speaker": 0.0, "rise": rise, "line": 0.0, "end": 0.0, "settled": True}
+    t_said = phrase_time(scene, q.get("speaker") or "", dur, None)
+    t_speaker = 0.0 if t_said is None else t_said - 0.1
+    t_speaker = max(min(t_speaker, max(times[0] - 0.5, 0.0)), 0.0)
+    t_line = max(times[0] - QUOTE_LINE_TIME, 0.0)
+    return {"times": times, "speaker": t_speaker, "rise": rise, "line": t_line,
+            "end": max(t_speaker + rise, t_line + QUOTE_LINE_TIME), "settled": False}
+
+
+def statement_settled(scene, dur):
+    """True when the shot's last frame shows its highlight's dim, or its quote's
+    photo, name tag and line, finished: a shot continuing the statement then
+    starts with them in place (reel_continuity)."""
+    end = quote_timing(scene, dur)["end"] if scene.get("quote") else highlight_timing(scene, dur)[2]
+    return end <= (frames_for(dur) - 1) / FPS + 1e-9
+
+
 def render_quote(scene, dur):
     """Stages of a quote shot: the photo rises in when the speaker is named, a
     line grows from the name tag to the key sentence, key words light on the voice."""
@@ -753,12 +810,10 @@ def render_quote(scene, dur):
     full = bool(q.get("full_bleed"))
     L = quote_layout(scene)
     layer, head_y = quote_header(scene)
-    times = key_times(scene, q["key_sentence"], dur)
-    cont = "_statement_lit" in scene          # the previous shot showed this quote
-    first = (q.get("speaker") or "").split()[:1]
-    t_speaker = 0.0 if cont or not first else max(word_time(scene, first[0], 0.0) - 0.1, 0.0)
-    t_line = 0.0 if cont else max(times[0] - 0.35, 0.0)
-    rise, rise_len = (20, 0.3) if full else (40, 0.4)
+    tm = quote_timing(scene, dur)
+    times, t_speaker, t_line, rise_len = tm["times"], tm["speaker"], tm["line"], tm["rise"]
+    settled = tm["settled"]                   # the previous shot showed this quote set up
+    rise = 20 if full else 40
     tag = name_tag(q["speaker"])
     ty = L["tag"][1]
     text_y = L["panel"][1] + QUOTE_PAD
@@ -771,7 +826,7 @@ def render_quote(scene, dur):
         card, cpad = photo_card(q, L["photo"])
 
     def p_of(t, start, length):
-        return 1.0 if cont else prog(t, start, length)
+        return 1.0 if settled else prog(t, start, length)
 
     def frame(t):
         r = p_of(t, t_speaker, rise_len)
@@ -786,11 +841,11 @@ def render_quote(scene, dur):
         glass(im, L["panel"], GLASS_ALPHA_PHOTO if full else GLASS_ALPHA)
         lit = sum(1 for k in times if k <= t)
         key_y = draw_para(im, L["lines"], QUOTE_TEXT_X, text_y, L["size"], L["lh"], lit)
-        grow_line(im, QUOTE_LINE_X, L["line_from"], key_y, p_of(t, t_line, 0.35))
+        grow_line(im, QUOTE_LINE_X, L["line_from"], key_y, p_of(t, t_line, QUOTE_LINE_TIME))
         return im
 
     events = list(times) + [t_speaker, t_line]
-    windows = [] if cont else [(t_speaker, t_speaker + rise_len), (t_line, t_line + 0.35)]
+    windows = [] if settled else [(t_speaker, t_speaker + rise_len), (t_line, t_line + QUOTE_LINE_TIME)]
     return [(frame(t), layer, t) for t in sample_times(dur, events, windows)]
 
 
@@ -803,6 +858,9 @@ VERSUS_MIN_CLAIM_H = 140
 VERSUS_BADGE = 96
 VERSUS_FIT_ERROR = ("versus: the claim would show under 140px tall; crop it with 'claim.keep' "
                     "or shorten the key sentence.")
+VERSUS_LEAD = 0.15           # the denial panel starts rising this long before its words
+VERSUS_RISE = 0.4
+VERSUS_X_DELAY, VERSUS_X_STAMP = 0.2, 0.25    # the ✗ stamps this long after the last word, over this
 
 
 def versus_layout(scene):
@@ -855,7 +913,6 @@ def render_versus(scene, dur):
     then the claim dims and takes a red X."""
     from PIL import Image, ImageDraw
     v = scene["versus"]
-    den = v["denial"]
     L = versus_layout(scene)
     layer, _ = text_layer(scene)
     if v["claim"].get("flagged"):
@@ -885,22 +942,19 @@ def render_versus(scene, dur):
     for n, line in enumerate(L["speaker_lines"]):
         pd.text((VERSUS_PAD, L["speaker_y"] + 30 * n), line, font=font(BOLD, 24), fill=(210, 220, 235))
 
-    kt = key_times(scene, den["key_sentence"], dur)
-    first = den["speaker"].split()[:1] or den["key_sentence"].split()[:1]
-    t_den = max(word_time(scene, first[0], kt[0]) - 0.15, 0.0)
-    t_x = kt[-1] + 0.2
+    kt, t_den, t_x = versus_timing(scene, dur)
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
 
     def frame(t):
         im = canvas(scene)
         paste_card(im, pic, box[0], box[1])
-        x = prog(t, t_x, 0.25)
+        x = prog(t, t_x, VERSUS_X_STAMP)
         if x > 0:
             lay(im, veil, box[:2], x)
             dia = round(VERSUS_BADGE * (1.35 - 0.35 * x))
             badge, bpad = deny_badge(dia)
             lay(im, badge, (round(cx - dia / 2) - bpad, round(cy - dia / 2) - bpad))
-        q = prog(t, t_den, 0.4)
+        q = prog(t, t_den, VERSUS_RISE)
         if q > 0:
             p = plate.copy()
             draw_para(p, L["key_lines"], VERSUS_PAD, L["key_y"], VERSUS_KEY_SIZE, VERSUS_KEY_LH,
@@ -908,8 +962,25 @@ def render_versus(scene, dur):
             lay(im, p, (den_box[0], den_box[1] + 50 * (1 - q)), q)
         return im
 
-    windows = [(t_den, t_den + 0.4), (t_x, t_x + 0.25)]
+    windows = [(t_den, t_den + VERSUS_RISE), (t_x, t_x + VERSUS_X_STAMP)]
     return [(frame(t), layer, t) for t in sample_times(dur, list(kt) + [t_den, t_x], windows)]
+
+
+def versus_timing(scene, dur):
+    """(key word times, panel rise start, ✗ stamp start) of a claim-vs-denial
+    shot, in shot time. The panel rises as the speaker is named (the whole
+    `speaker`, else the key sentence's first word), and never later than just
+    before its first word lights; the ✗ stamps after the last word."""
+    den = scene["versus"]["denial"]
+    kt = key_times(scene, den["key_sentence"], dur)
+    t_said = phrase_time(scene, den.get("speaker") or "", dur, None)
+    t_den = max(min(kt[0] if t_said is None else t_said, kt[0]) - VERSUS_LEAD, 0.0)
+    return kt, t_den, kt[-1] + VERSUS_X_DELAY
+
+
+def versus_payoff(scene, dur):
+    """When the claim's ✗ is fully stamped, in shot time."""
+    return versus_timing(scene, dur)[2] + VERSUS_X_STAMP
 
 
 NODE_STEP, NODE_H = 140, 64
@@ -1107,6 +1178,21 @@ def deny_badge(dia):
     return out, pad
 
 
+DENY_CALLOUT_DELAY, DENY_CALLOUT_SLIDE = 0.15, 0.3   # the callout follows the ✗ by this, sliding in over this
+
+
+def callout_window(t_cross):
+    """(start, end) of the deny callout sliding in after the ✗ lands at t_cross."""
+    return t_cross + DENY_CALLOUT_DELAY, t_cross + DENY_CALLOUT_DELAY + DENY_CALLOUT_SLIDE
+
+
+def deny_payoff(scene, dur):
+    """When the deny callout is fully in, in shot time; 0.0 when the previous
+    shot of the diagram already showed it."""
+    _, t_cross = x_stage(scene, dur)
+    return 0.0 if t_cross <= 0 else callout_window(t_cross)[1]
+
+
 def deny_callout(scene):
     """(plate, x0, y, line_from, cy): the denial's callout beside the crossed
     link, as an RGBA plate with its left edge at x0 and top at y. It hangs from
@@ -1215,10 +1301,10 @@ def render_diagram(scene, dur):
         if t_cross <= 0:      # the previous shot of this diagram already showed the X
             return [(frame(len(nodes), True, 1.0), layer, 0.0)]
         out = [(frame(c, False), layer, t) for c, t in first] + [(frame(len(nodes), True), layer, t_cross)]
-        if deny:        # the callout follows the X: 0.15s later, sliding in over 0.3s
-            t_c = t_cross + 0.15
-            out += [(frame(len(nodes), True, prog(t, t_c, 0.3)), layer, t)
-                    for t in sample_times(dur, [t_c + 0.3], [(t_c, t_c + 0.3)]) if t > t_cross]
+        if deny:        # the callout follows the X, sliding in
+            t_c, t_in = callout_window(t_cross)
+            out += [(frame(len(nodes), True, prog(t, t_c, DENY_CALLOUT_SLIDE)), layer, t)
+                    for t in sample_times(dur, [t_in], [(t_c, t_in)]) if t > t_cross]
         return out
     count = int(stage)
     # Nodes already on screen from an earlier shot of this diagram stay put;

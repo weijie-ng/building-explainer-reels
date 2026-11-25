@@ -308,12 +308,15 @@ from reel_manifest import (load_manifest, validate, check_tools, expand_shots,  
                            hook_indices, story_spine, sentences)
 from reel_render import (render_shot, source_label, diagram_plate, header_bottom,  # noqa: E402
                          apply_wipe, stat_times, summary_hold, card_rows,
-                         captioned)
+                         captioned, quote_layout, versus_layout, deny_callout,
+                         versus_payoff, deny_payoff)
 from reel_pace import pace_report, print_table, shot_kind, coverage  # noqa: E402
 from reel_continuity import Continuity  # noqa: E402
 from reel_background import uses_background  # noqa: E402
 import reel_audio  # noqa: E402
 import check_sync  # noqa: E402
+
+PAYOFF_HOLD = 1.0       # s a versus ✗ or deny callout stays fully on screen before its shot ends
 
 STAGES = ("check", "narrate", "diagram-brief", "hook", "preview", "shots", "subs", "audio", "mux",
           "sync", "all")
@@ -588,11 +591,58 @@ class Build:
                     self.cues += [("hit", t_shot + t, b["i"]) for t in stat_times(sh, shot_dur)]
                 plan.append((b["i"], j, sh, shot_dur, f"scene{b['i']}_{j}"))
         cont.finish()
+        layout_errors = self.statement_checks(plan, warnings)
+        problems = []
         if hold_errors:
-            sys.exit("Card too brief to read (SKILL.md, \"End card\"):\n  "
-                     + "\n  ".join(hold_errors))
+            problems.append("Card too brief to read (SKILL.md, \"End card\"):\n  "
+                            + "\n  ".join(hold_errors))
+        if layout_errors:
+            problems.append("Statement shot doesn't fit (SKILL.md, \"Statement shots\"):\n  "
+                            + "\n  ".join(layout_errors))
+        if problems:
+            sys.exit("\n".join(problems))
         self.pace_rows, pace_warnings = pace_report(plan)
         return plan, warnings + pace_warnings
+
+    def statement_checks(self, plan, warnings):
+        """Lay out each statement shot (quote, claim vs denial, deny callout)
+        before anything renders, and return the layout errors, each naming its
+        shot. Warn when a versus ✗ or a deny callout is fully on screen for
+        under PAYOFF_HOLD seconds before its shot ends: the denial was the last
+        thing said. A callout the next shot carries on (it repeats "deny") holds
+        there, so it is not warned."""
+        errors = []
+        for n, (i, j, sh, dur, name) in enumerate(plan):
+            dia = sh.get("diagram") or {}
+            check = (quote_layout if sh.get("quote") else versus_layout if sh.get("versus")
+                     else deny_callout if dia.get("deny") and dia.get("stage") == "X" else None)
+            if check is None:
+                continue
+            try:
+                check(sh)
+            except ValueError as e:
+                msg = str(e)
+                if self.scenes[i].get("shots"):
+                    sid = f"scene {sh.get('id', '?')}"
+                    msg = msg.replace(f"{sid}:", f"{sid} shot {j + 1}:", 1)
+                errors.append(msg)
+                continue
+            if check is quote_layout:
+                continue
+            nxt = plan[n + 1][2] if n + 1 < len(plan) else {}
+            if check is deny_callout and nxt.get("_diagram_cross") and (nxt.get("diagram") or {}).get("deny"):
+                continue
+            payoff = versus_payoff(sh, dur) if check is versus_layout else deny_payoff(sh, dur)
+            held = (frames_for(dur) - 1) / FPS - payoff
+            if held < PAYOFF_HOLD:
+                what = "✗" if check is versus_layout else "callout"
+                more = "" if check is versus_layout else \
+                    ", or continue the diagram into a next shot that repeats `deny`"
+                warnings.append(f"beat {self.scenes[i].get('id')} shot {j + 1}: the denial is the last "
+                                f"thing said, so the {what} is barely seen ({max(held, 0.0):.2f}s fully "
+                                "on screen); let the narration carry on past the denial (who said it, "
+                                f"or the next point){more}.")
+        return errors
 
     def render(self, plan, only=None):
         """Render the planned shots (only the given beat indices, if set),
