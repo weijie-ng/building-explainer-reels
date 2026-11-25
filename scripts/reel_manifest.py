@@ -580,6 +580,13 @@ def validate(scenes, args, man=None):
             errors += [f"scene {sid}: {e}" for e in versus_problems(s, i in hook)]
         if s.get("diagram") and not s["diagram"].get("nodes"):
             errors.append(f"scene {sid}: diagram needs 'nodes'.")
+        deny = (s.get("diagram") or {}).get("deny")
+        if deny is not None:
+            if (s["diagram"].get("stage", len(s["diagram"].get("nodes") or []))) != "X":
+                errors.append(f"scene {sid}: diagram deny needs stage \"X\" (the callout lands with the X).")
+            for key in ("quote", "who", "source"):
+                if not isinstance(deny, dict) or not str(deny.get(key) or "").strip():
+                    errors.append(f"scene {sid}: diagram deny needs '{key}'.")
         mc = (s.get("diagram") or {}).get("motion_clip")
         if mc:
             if not os.path.exists(mc):

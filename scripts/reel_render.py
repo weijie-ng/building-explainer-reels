@@ -1213,6 +1213,53 @@ def deny_badge(dia):
     return out, pad
 
 
+def deny_callout(scene):
+    """(plate, x0, y, line_from, cy): the denial's callout beside the crossed
+    link, as an RGBA plate with its left edge at x0 and top at y. It hangs from
+    the gap, right of the badge and of the next node's box, so it covers no box
+    or arrow: the quote (yellow, bold, in curly quotes added here) over who said
+    it and where it was reported. line_from and cy are where the yellow line
+    joining the badge to the callout starts. The quote shrinks from 34px to 26
+    and the attribution from 18 to 16 until the callout ends inside the column
+    (x 680); below that, or past the bottom safe area, it raises."""
+    from PIL import Image, ImageDraw
+    d = scene["diagram"]
+    deny = d["deny"]
+    nodes = d["nodes"]
+    top, step = diagram_geometry(scene)
+    box_h = 65
+    gap = step - box_h
+    cross_at = d.get("cross_after", 1 if len(nodes) > 2 else 0)
+    dia = int(max(DENY_MIN, min(DENY_MAX, gap - 18)))
+    probe = ImageDraw.Draw(Image.new("RGB", (W, H)))
+    nxt_right = 0
+    if cross_at + 1 < len(nodes):
+        nxt_right = W / 2 + (probe.textlength(nodes[cross_at + 1], font=font(BOLD, 34)) + 37) / 2
+    x0 = max(W / 2 + dia / 2, nxt_right) + 18
+    quote = "“" + deny["quote"].strip().strip("\"'“”‘’").strip() + "”"
+    lines = [deny["who"], deny["source"]]
+    fits = False
+    for k in range(0, 9):
+        fq, fs = font(BOLD, 34 - k), font(MONO_BOLD, max(16, 18 - k // 2))
+        tw = max([probe.textlength(quote, font=fq)] + [probe.textlength(t, font=fs) for t in lines])
+        if x0 + tw + 28 <= 680:
+            fits = True
+            break
+    pw, ph = int(tw + 28), 14 + 38 + 8 + 24 * len(lines) + 10
+    y = top + cross_at * step + box_h + 6
+    if not fits or y + ph > KEEP_BOTTOM:
+        raise ValueError("diagram deny: the callout doesn't fit beside the chain at 26px; "
+                         "shorten 'quote' or 'who'.")
+    plate = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+    glass(plate, (0, 0, pw, ph), alpha=235, radius=14)
+    pd = ImageDraw.Draw(plate)
+    pd.text((14, 12), quote, font=fq, fill=YELLOW)
+    for n, t in enumerate(lines):
+        pd.text((14, 12 + 38 + 8 + 24 * n), t, font=fs, fill=SOURCE_TEXT)
+    cy = top + cross_at * step + box_h + gap / 2
+    return plate, x0, y, W / 2 + dia / 2 + 2, cy
+
+
 def render_diagram(scene, dur):
     """Diagram stages. With "motion_clip" the stages are transparent
     overlays, drawn over the AI motion clip by render_shot."""
@@ -1226,7 +1273,9 @@ def render_diagram(scene, dur):
     cross_at = scene["diagram"].get("cross_after", 1 if len(nodes) > 2 else 0)
     top, step = diagram_geometry(scene)
 
-    def frame(count, cross):
+    deny = scene["diagram"].get("deny")
+
+    def frame(count, cross, q=None):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0)) if transparent else Image.new("RGB", (W, H), BG)
         d = ImageDraw.Draw(im)
         f = font(BOLD, 34)
@@ -1259,6 +1308,10 @@ def render_diagram(scene, dur):
             lay(im, badge, (round(W / 2 - dia / 2) - bpad, round(cy - dia / 2) - bpad))
         for name, x, y in boxes:
             d.text((x + 18, y + 14), name, font=f, fill=BLACK)
+        if cross and deny and q:
+            plate, cx0, cy0, line_from, cy = deny_callout(scene)
+            d.line([(line_from, cy), (line_from + (cx0 - line_from) * q, cy)], fill=YELLOW, width=3)
+            lay(im, plate, (cx0 - 14 * (1 - q), cy0), q)
         return im
 
     layer = text_layer(scene)[0]
@@ -1266,8 +1319,13 @@ def render_diagram(scene, dur):
     if stage == "X":
         first, t_cross = x_stage(scene, dur)
         if t_cross <= 0:      # the previous shot of this diagram already showed the X
-            return [(frame(len(nodes), True), layer, 0.0)]
-        return [(frame(c, False), layer, t) for c, t in first] +                [(frame(len(nodes), True), layer, t_cross)]
+            return [(frame(len(nodes), True, 1.0), layer, 0.0)]
+        out = [(frame(c, False), layer, t) for c, t in first] + [(frame(len(nodes), True), layer, t_cross)]
+        if deny:        # the callout follows the X: 0.15s later, sliding in over 0.3s
+            t_c = t_cross + 0.15
+            out += [(frame(len(nodes), True, prog(t, t_c, 0.3)), layer, t)
+                    for t in sample_times(dur, [t_c + 0.3], [(t_c, t_c + 0.3)]) if t > t_cross]
+        return out
     count = int(stage)
     # Nodes already on screen from an earlier shot of this diagram stay put;
     # the reveal continues from there instead of rebuilding from node 1.
@@ -1282,21 +1340,32 @@ def render_diagram(scene, dur):
 def x_stage(scene, dur):
     """Stage "X": ([(node count, start time), ...], cross time). Nodes already
     shown by an earlier shot of the diagram are drawn at once (the rest are
-    revealed on their words when "reveal" is on, else all at once); the red X
-    snaps on at 40% of the shot, or just after the last node. Cross time 0.0
-    means the previous shot already showed the X: it is drawn from frame 0."""
+    revealed on their words when "reveal" is on, else all at once). The red X
+    snaps on when the denial's word ("deny.word") is spoken, but never before
+    the frame after the last revealed node nor past the shot's last frame; with
+    no such word it lands at 40% of the shot, or just after the last node.
+    Cross time 0.0 means the previous shot already showed the X: it is drawn
+    from frame 0."""
     d = scene["diagram"]
     nodes = d["nodes"]
     if scene.get("_diagram_cross"):
         return [(len(nodes), 0.0)], 0.0
     shown = min(int(d.get("from", scene.get("_diagram_shown", 0))), len(nodes))
+    word = (d.get("deny") or {}).get("word")
+    t_word = word_time(scene, word, None) if word else None
+    last = (frames_for(dur) - 1) / FPS
     t_cross = 0.4 * dur
+    first = [(len(nodes), 0.0)]
     if d.get("reveal") and 1 <= shown < len(nodes):
         times = node_times(scene, nodes, dur)
         first = [(max(shown, 1), 0.0)] + [(i, times[i - 1]) for i in range(shown + 1, len(nodes) + 1)]
-        t_cross = max(min(max(t_cross, times[-1] + 0.3), 0.9 * dur), times[-1] + 1 / FPS)
-        return first, t_cross
-    return [(len(nodes), 0.0)], t_cross
+        if t_word is None:
+            t_cross = max(min(max(t_cross, times[-1] + 0.3), 0.9 * dur), times[-1] + 1 / FPS)
+        else:
+            t_cross = max(t_word, times[-1] + 1 / FPS)
+    elif t_word is not None:
+        t_cross = max(t_word, 1 / FPS)     # 0.0 would mean "already drawn"
+    return first, min(t_cross, last)
 
 
 def node_times(scene, nodes, dur):
