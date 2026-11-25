@@ -64,7 +64,7 @@ Inspect the images themselves; do not infer them from the commands' output.
 - [ ] **B8 Motion profile**: report the median frame difference and still %. FAIL if still % is over 50 (the reference reel is 12%). Then check the 8 fps per-shot strips:
   - FAIL if a caption word, tag, source label, or a headline over a photo moves within a shot.
   - FAIL if the whole composited frame zooms or pans.
-  - FAIL if a move is not one of the allowed moves in SKILL.md's Motion table, or breaks its parameters (creep over 102%, a fast move over 0.6s other than a wipe or graphic zoom, a wipe covering the captions for more than 0.3s, two fast moves at once).
+  - FAIL if a move is not one of the allowed moves in SKILL.md's Motion table, or breaks its parameters (creep over 102%, a fast move over 0.6s other than a wipe or graphic zoom, a wipe covering the captions for more than 0.3s, two fast moves at once; a social shot's posts rising in a cascade count as one move).
   - FAIL if a visual that continues across a cut jumps back: compare the last frame before and the first frame after each super change or repeated visual. The same clip frame must carry on (not return to its start), a still's zoom must not step back (no zoom-out and re-push), a repeated statement must keep its words lit, a timeline must keep its events, and a drawn ✗ with its denial callout and the diagram nodes must stay. A visibly different layout of the same image (a taller header) is a build warning, not a FAIL, but report it.
   - List each move found, with its timestamp and type.
 - [ ] **B9 Caption sync**: run `python3 scripts/check_sync.py R --subs W/subs.ass --json OUT/sync.json` (W = build workdir). FAIL if any of S1–S4 or S6 fails: streams misaligned; speech over 0.3s with no caption (the end card is skipped on purpose); a caption up over 0.6s of silence; a phrase change at a clause end more than 0.25s from the voice's pause (with Whisper, the pause just before the phrase's first word); a caption word that changes position. If S5 ran, FAIL on any word revealed more than 0.3s from when it is spoken, quoting the word and offset (the fix is a `caption_nudge` on that word only; the first word after a pause is timed from the audio onset, so a FAIL there is not Whisper noise), and list the words it did not match, for the human listen-through, along with the build's narrate warnings (a name Whisper misspelled, a first word it missed). If S5 did not run (no Whisper), say so: word timing is then unverified.
@@ -114,7 +114,7 @@ Inspect the images themselves; do not infer them from the commands' output.
   - the one label describes the set and doesn't present the tiles as a sourced count.
 - [ ] **C9 Statement shots**: every quoted word (a quote shot's headline, body and key sentence; a highlight's text; claim vs denial's denial; a denial callout on the chain) matches facts.md and its source. A highlight marks only words that are in the screenshot, and covers, removes or alters nothing in it (compare a frame with the source image). A quote shot's photo is real, credited, shows who said it or the place it is about, and is not the false material.
 - [ ] **C18 Social shots** (SKILL.md, "Social shots"; `references/social-chatter.md`): for each social shot, compare a full-size frame of each card with the post's chatter-table row and its record folder (`record.json` and the saved pictures). FAIL each of these, naming the card (account name and shot) or quoting the line:
-  - a profile picture, photo, name, date or words that don't match the row and the record; an excerpt that isn't runs of the post's own words in order, joined by "…", or that changes what it says; a translation that isn't the row's, or that doesn't say what language it is from;
+  - a profile picture, photo, name, date or words that don't match the row and the record, other than an emoji the card can't draw cut with "…" (one drawn in black and white is the same character); an excerpt that isn't runs of the post's own words in order, joined by "…", or that changes what it says; a translation that isn't the row's, or that doesn't say what language it is from;
   - lit words that aren't the post's own;
   - a platform other than Facebook or Instagram, or a platform icon recoloured, redrawn or used for another platform;
   - any count on a card (likes, comments, shares, views);
@@ -123,7 +123,7 @@ Inspect the images themselves; do not infer them from the commands' output.
   - a post whose `kind` doesn't match its row, such as a post repeating a claim facts.md marks false or unchecked entered as an opinion, so its shot goes untagged;
   - a debunked rumour whose falseness isn't said in its beat, or whose FALSE line doesn't name facts.md's debunker;
   - posts that aren't among the most engaged or the narrative most rows share, or that misrepresent the mix the narratives line records (three angry posts when the rows are mostly calm; one side of two shown without "some");
-  - the section anywhere but after confirmed vs not and before the timeline, or a social shot outside it.
+  - the section anywhere but after confirmed vs not and before the timeline or the ending, or a social shot outside it.
 
 ## D. Visual items
 

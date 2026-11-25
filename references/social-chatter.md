@@ -22,7 +22,7 @@ Posts get edited and taken down, so save everything when the post is found, into
 - the profile picture, and every image in the post (as JPEG or PNG; `references/asset-gathering.md`, "Downloading and checking images");
 - the video, if the post has one.
 
-A video post's card shows its cover: the tooling's cover image, or else a frame from the saved video that shows what it is about (`ffmpeg -ss <seconds> -i video.mp4 -frames:v 1 cover.png`). A post whose pictures can't be saved isn't used. The record is never shown: the card is built from these files, and the verifier checks it against them.
+A video post's photo, on the forms that show one (the one-post card and the outlet's post), is its cover: the tooling's cover image, or else a frame from the saved video that shows what it is about (`ffmpeg -ss <seconds> -i video.mp4 -frames:v 1 cover.png`). A post whose pictures can't be saved isn't used. The record is never shown: the card is built from these files, and the verifier checks it against them.
 
 ## The chatter table
 
@@ -44,15 +44,15 @@ Under the table, list the narratives found, one line each, naming the rows that 
 - **Pick** the posts that drew the most engagement, or that carry the narrative most rows share. The posts shown follow the mix the sweep found: never three angry posts when the rows are mostly calm.
 - **"Many"** only for the narrative the most rows carry; the others are "some" or "others". "Online" covers both platforms, "On Facebook" or "On Instagram" one. The tallies stay in facts.md.
 - **Two camps.** When the sweep found two sides, show both (the two camps form), or call the one shown "some".
-- **Light** the post's own words (`light`) that the narration quotes, so they light as the viewer hears them (two camps work by side, below).
+- **Light** the post's own words (`light`) that the narration quotes, so they light as the viewer hears them (many voices share one `light`, and two camps work by side: below).
 
 Lines that follow these rules, from three kinds of story: "Online, many blamed foreign funds for the crash." / "Some posts claimed the exchange staged the hack." / "Others said the clinic had warned them weeks before."
 
 ## Excerpts and translations
 
 - **A long post is cut, never reworded.** Show runs of the post's own words, in order, joined by "…" where words are cut, without changing what it says (as a quote shot trims a headline). facts.md keeps the whole post.
-- **A post not in English** is shown in its own words or in the chatter table's translation, with `translated_from` naming the language. A post in Chinese, Japanese or Korean is always shown in translation. A name in those scripts is drawn when a CJK font is installed (`references/end-card.md`).
-- **Emoji.** The build names any emoji the card can't draw. Cut them as you would words, marking the cut with "…".
+- **A post not in English** is shown in its own words, or in the chatter table's translation with `translated_from` naming the language. A post in Chinese, Japanese or Korean is always shown in translation. A name in those scripts is drawn when a CJK font is installed (`references/end-card.md`).
+- **Emoji.** The card font draws some emoji in black and white: that is the same character, not an altered post. The build names any it can't draw, in the words or the name: cut them as you would words, marking the cut with "…".
 
 ## The five forms
 
@@ -60,7 +60,7 @@ Each social shot takes one form. Its fields are in `scripts/build_reel.py`'s doc
 - **One post** (`post`): a single post fills the band: a rumour under its tag, or one reaction that sums up a narrative. It shows the post's photo when it has one (an Instagram post always does).
 - **Rumours going round** (`rumours`): two or three rumour posts, stacked, each later one rising as the narration reaches it (`cue`).
 - **Comments under the news** (`comments`): an outlet's own post about the story, with its picture, and two or three of its top comments: how its readers took the news.
-- **One story, many voices** (`voices`): three to five short posts saying the same thing in their own words, with a phrase they all share lit in every one at once.
+- **One story, many voices** (`voices`): three to five short posts saying the same thing in their own words, with a phrase they all share lit in every one at once (the shot's one `light`; its posts mark none).
 - **Two camps** (`camps`): two sides, each under a label saying what it said ("SOME BLAMED THE EXCHANGE", "OTHERS BLAMED HACKERS"), with one or two posts each. Each post marks its own words to light; they light when the narration says that side's words (the group's `light`).
 
 **What fits.** Three comments fit only when each is short (one line); two longer comments fit. Two camps of two 2-line posts each don't fit: show one post a side, or shorter excerpts. When a card doesn't fit, the build stops with a message naming the shot; cut an excerpt or show fewer posts.
