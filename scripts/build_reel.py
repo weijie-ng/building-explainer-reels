@@ -645,7 +645,8 @@ class Build:
         return plan, warnings + pace_warnings
 
     def statement_checks(self, plan, warnings):
-        """Lay out each statement shot (quote, claim vs denial, deny callout)
+        """Lay out each statement or social shot (quote, claim vs denial, deny callout,
+        social post)
         before anything renders, and return the layout errors, each naming its
         shot. Warn when a versus ✗ or a deny callout is fully on screen for
         under PAYOFF_HOLD seconds before its shot ends: the denial was the last
@@ -697,7 +698,7 @@ class Build:
             # A wipe shows the previous shot's last frame, so it re-renders when that shot changes.
             prev_key = keys[n - 1] if sh.get("wipe") and n else None
             keys.append(digest([{k: v for k, v in sh.items() if k not in ("_mode",)}, round(dur, 4),
-                                [file_sig(a) for a in assets if a], FONT_DIR, prev_key,
+                                [file_sig(a) for a in assets], FONT_DIR, prev_key,
                                 # a renderer change (a skill update) re-renders every shot
                                 [file_sig(os.path.join(os.path.dirname(os.path.abspath(__file__)), m))
                                  for m in RENDERER_MODULES]]))
