@@ -34,16 +34,20 @@ follower. What continues:
   callout when the shot repeats "deny" (a warning when it doesn't), and the run
   shares one geometry (_diagram_n).
 - summary: same summary: panels already shown stay (_summary_shown).
-Stills, quotes, diagrams, timelines and summaries also continue the base creep."""
+- social: the same form and posts, the list only growing (see
+  reel_social.social_continues): the posts already shown stay in
+  (_social_shown) with the words they had lit (_social_lit); only new ones rise.
+Stills, quotes, diagrams, timelines, summaries and social shots also continue the base creep."""
 
 from reel_common import *  # noqa: F401,F403
 from reel_render import (still_layout, key_times, lit_count, timeline_layout, x_stage,
                          summary_panels_shown, statement_settled)
+from reel_social import social_continues, social_end
 
 
 def kind_of(sh):
     """The renderer a shot goes to (same order as render_shot)."""
-    for k in ("clip", "quote", "versus", "stat", "diagram", "timeline", "summary", "end_card", "image"):
+    for k in ("clip", "quote", "versus", "stat", "diagram", "timeline", "summary", "social", "end_card", "image"):
         if sh.get(k):
             return "still" if k == "image" else k
     return "plain"
@@ -146,6 +150,11 @@ class Continuity:
                 sh["_summary_shown"] = prev["end"]["shown"]
                 rec["run"] = same_creep
             rec["end"]["shown"] = summary_panels_shown(sh, dur)
+        elif kind == "social":
+            if p and social_continues(sh["social"], p["social"]):
+                sh["_social_shown"], sh["_social_lit"] = prev["end"]["shown"], prev["end"]["lit"]
+                rec["run"] = same_creep
+            rec["end"]["shown"], rec["end"]["lit"] = social_end(sh, dur)
         elif kind == "diagram":
             self.link_diagram(sh, dur, where, warnings, rec, prev if near else None, same_creep)
 

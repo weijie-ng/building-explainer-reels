@@ -33,7 +33,7 @@ from functools import partial
 from PIL import Image, ImageDraw, ImageFilter
 
 import reel_render as R
-from reel_common import BLACK, BOLD, KEEP_BOTTOM, REG, WHITE, font, text_font, wrap
+from reel_common import BLACK, BOLD, FPS, KEEP_BOTTOM, REG, WHITE, font, frames_for, text_font, wrap
 
 PLATFORMS = ("facebook", "instagram")
 FORMS = ("post", "rumours", "comments", "voices", "camps")
@@ -503,6 +503,45 @@ def social_timing(sh, dur):
                      else [0.0 if j < lit0 else at for j in range(len(light.split()))])
     return [{"rise": ALREADY_IN if k < shown else rise, "times": tm}
             for k, (rise, tm) in enumerate(zip(_rises(sh, dur, times), times))]
+
+
+def social_continues(cur, prev):
+    """Whether a social shot carries on the one before it (both `social`
+    blocks): the same form, and the same post (post); the same light and
+    posts starting with the earlier ones (rumours, voices); the same
+    outlet_post and comments starting with the earlier ones (comments);
+    groups starting with the earlier groups, each whole and equal (camps)."""
+    if not isinstance(cur, dict) or not isinstance(prev, dict):
+        return False
+    form = cur.get("form")
+    if form is None or form != prev.get("form"):
+        return False
+
+    def starts(key):
+        a, b = cur.get(key), prev.get(key)
+        return isinstance(a, list) and isinstance(b, list) and a[:len(b)] == b
+
+    if form == "post":
+        return cur.get("post") == prev.get("post")
+    if form in ("rumours", "voices"):
+        return (form == "rumours" or cur.get("light") == prev.get("light")) and starts("posts")
+    if form == "comments":
+        return cur.get("outlet_post") == prev.get("outlet_post") and starts("comments")
+    return form == "camps" and starts("groups")
+
+
+def social_end(sh, dur):
+    """What the shot shows on its last frame: (shown, lit). shown: how many
+    leading posts have started rising in; lit: for each post, how many of its
+    light words are lit (R.lit_count)."""
+    last = (frames_for(dur) - 1) / FPS
+    timing = social_timing(sh, dur)
+    shown = 0
+    for tm in timing:
+        if tm["rise"] > last + 1e-9:
+            break
+        shown += 1
+    return shown, [R.lit_count(tm["times"], dur) for tm in timing]
 
 
 def _group_light_at(sh, dur):
