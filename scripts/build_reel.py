@@ -104,7 +104,7 @@ Manifest (see examples/sample-manifest.json):
     "caption_nudge": {"$6.3": -0.2},  // optional: shift single caption words
                                    // (as written; "the#2" = 2nd "the") by
                                    // seconds after a sync report names them
-    "card": {...}, "diagram": {...},   // scene types, below
+    "quote": {...}, "versus": {...}, "diagram": {...},   // scene types, below
     "end_card": true,              // with "pointer" and "disclosure", below
     "section": "chain",            // on the first beat of each section (later
                                    // beats inherit it; hook and end default):
@@ -124,20 +124,39 @@ Manifest (see examples/sample-manifest.json):
     "audio": null,                 // optional pre-made narration; skips TTS
     "shots": [                     // optional: cut the scene into several
       {"image": "a.jpg", "image_source": "...", "headline": "..."},
-      {"card": {...}, "weight": 2} // shots sharing its narration; each shot
+      {"quote": {...}, "weight": 2} // shots sharing its narration; each shot
     ]                              // inherits narration/material and
   }]                               // brings its own visual; time is split
 }                                  // by "weight" (default 1)
 
 Scene types:
-- card: {"outlet", "headline" (at most 10 words), "yellow_words", "faint_body", "key_sentence",
-  "image", "keep", "image_source"}. Headline card in the reel's own style; the
-  key sentence is highlighted word by word over the first part of the shot,
-  then holds. "image" (credited by "image_source") fills the whole frame
-  behind the card, centred on "keep", with dark gradients behind the text;
-  required when the card opens the reel.
+- highlight (on a still "image" shot, material "real"): {"text", "boxes"}. The
+  sentence marked on its real screenshot: "text" is the sentence as written
+  in the image; "boxes" is one [x0, y0, x1, y1] box per line of it (fractions
+  of the image, inside "keep"; one box per word skips the word search). The
+  build finds each word's edges inside the boxes and stops if the count
+  differs from "text". Everything outside the boxes dims and each word is
+  swept yellow on its spoken time (from the narration; else 0.25s a word).
+- quote: {"outlet", "date", "headline" (at most 10 words), "yellow_words", "body",
+  "key_sentence", "speaker", "image", "keep", "image_source", "full_bleed"}.
+  Material "recreated". A statement an outlet reports, over a real photo of
+  who said it ("image", credited by "image_source", cropped on "keep"): the
+  photo as a card with "speaker"'s name tag, then "body" and the "key_sentence"
+  on a panel; the key sentence is lit word by word on its spoken time.
+  "full_bleed" fills the frame with the photo (required when the quote opens
+  the reel). At most 2 per reel.
+- versus: {"claim": {"image", "keep", "source", "flagged"}, "denial": {"outlet",
+  "date", "key_sentence", "speaker"}}. Material "real". A claim and its denial:
+  the claim post whole on top ("source" is its line; "flagged" adds the
+  disinformation tag, naming who flagged it), the denial panel below with the
+  key sentence lit on its spoken time; the claim then dims and takes a red X.
+  Never opens the reel; used once.
 - diagram: {"nodes": [...], "stage": int | "X", "reveal": true,
-  "cross_after": 1, "motion_clip": "chain_motion.mp4", "clip_start": 0}.
+  "cross_after": 1, "deny": {"quote", "who", "source", "word"},
+  "motion_clip": "chain_motion.mp4", "clip_start": 0}.
+  "deny" (stage "X" only) adds a callout beside the X: the denial's "quote" in
+  yellow, then "who" and "source"; the X lands on "word"'s spoken time (else at
+  40% of the shot) and the callout 0.15s later; the build stops if it doesn't fit.
   "motion_clip" is an AI motion clip (from --stage diagram-brief) played
   behind the diagram, tinted to the reel's blue; the nodes, arrows, labels
   and X are still drawn by the build on the narrated words. "reveal" shows
@@ -190,18 +209,19 @@ wins):
   words never move (a caption word changes colour, never place). Each shot's base layer creeps (push in to 102%, or "creep": "up"
   drifts 5px/s; "creep": "none" holds); flat graphics get faint animated
   grain. Shots that continue the previous shot's visual (same clip, still with the
-  same layout, card, summary, or a timeline or diagram whose list starts with the
+  same layout, quote, summary, or a timeline or diagram whose list starts with the
   earlier items) carry on instead of restarting at the cut: the creep and "move" run
   once over the whole run, a clip without its own clip_start (and diagram.motion_clip
-  with clip_start) starts where the last shot ended, a card starts with its words
+  with clip_start) starts where the last shot ended, a quote or highlighted still starts with its words
   already lit, a timeline and diagram keep what they showed and the drawn X (see
   reel_continuity.py; "timeline": {"from": n} and "diagram": {"from": n} set it by
-  hand). A different visual is a hard cut that starts its own motion. The card
-  sweep is timed from the beat's measured word times when the key sentence is in
-  the narration. On top of that: the card highlight sweep and the diagram reveal and X. Real clips get no added zoom; AI clips keep
+  hand). A different visual is a hard cut that starts its own motion. The key
+  sentence of a quote, highlight or versus is timed from the beat's measured word
+  times when it is in the narration. On top of that: the statement-shot word sweep,
+  the versus X and the diagram reveal and X. Real clips get no added zoom; AI clips keep
   their own motion. "move" adds a push, pan or inset to a still image (the
   hook needs a clip or a moving image). Shots that would show plain blue
-  (headline cards without an image, stats without a motion clip, the timeline,
+  (inset quotes, claim vs denial, stats without a motion clip, the timeline,
   the end card, the space around an inset) are drawn over the manifest's
   "background", which moves on reel time and carries on across cuts; without
   one, the dry run warns. "wipe" on a shot opens it with a
@@ -226,9 +246,9 @@ wins):
   line sits in small muted type between the tags and the headline.
 - Captions sit at the upper middle: first line top at y=300, or just under
   the beat's tallest header stack, one position per beat. Each shot's own
-  content (keep box, diagram, card body, timeline, summary panels) starts
+  content (keep box, diagram, quote panel, timeline, summary panels) starts
   below the two-line caption band.
-- Every scene needs a visual (image, clip, card, diagram, timeline) unless it is
+- Every scene needs a visual (image, clip, quote, versus, diagram, stat, timeline) unless it is
   the end card or --allow-plain is passed, or, before any stage that renders
   it, carries "planned". "body" paragraphs are dropped (no double text).
 - A disinformation scene may not open the reel or be the end card.
@@ -479,7 +499,7 @@ class Build:
     def plan(self, upto):
         """Every shot of beats 0..upto-1: (beat index, shot index, shot dict,
         duration, file name). Walks from the first beat so a shot that carries
-        on the previous shot's visual (same clip, still, card, timeline or
+        on the previous shot's visual (same clip, still, quote, timeline or
         diagram) carries its animation on too: see reel_continuity."""
         plan, warnings, cont = [], [], Continuity()
         hold_errors = []        # end card on screen too briefly to read
@@ -582,8 +602,7 @@ class Build:
         warnings, rendered = [], 0
         keys = []
         for n, (i, j, sh, dur, name) in enumerate(plan):
-            assets = [sh.get("image"), sh.get("clip"), (sh.get("card") or {}).get("image"),
-                      (sh.get("quote") or {}).get("image"),
+            assets = [sh.get("image"), sh.get("clip"),                       (sh.get("quote") or {}).get("image"),
                       ((sh.get("versus") or {}).get("claim") or {}).get("image"),
                       (sh.get("diagram") or {}).get("motion_clip"),
                       (sh.get("stat") or {}).get("motion_clip"),

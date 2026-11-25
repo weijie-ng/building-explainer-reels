@@ -9,8 +9,8 @@ check them against the shot list (D12).
 
 Shot kinds:
   video  a real or AI clip (it moves by itself)
-  built  a graphic the build animates on the narrated words: headline card,
-         diagram, timeline, stat
+  built  a graphic the build animates on the narrated words: quote, claim vs
+         denial, diagram, timeline, stat
   still  a still image (creep, push, pan or inset only)
   end    the end card (not counted)
 
@@ -33,7 +33,7 @@ def shot_kind(sh):
         return "end"
     if sh.get("clip"):
         return "video"
-    if any(sh.get(k) for k in ("card", "quote", "versus", "diagram", "timeline", "stat")):
+    if any(sh.get(k) for k in ("quote", "versus", "diagram", "timeline", "stat")):
         return "built"
     if sh.get("image"):
         return "still"

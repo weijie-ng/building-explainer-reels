@@ -17,8 +17,8 @@ follower. What continues:
   the run's own clock: _run_off, _run_frames, _run_move). Same image but a
   different layout (a taller headline moves band_top): the image cannot carry
   on, so the follower starts its own creep from 100% and does not rerun the move.
-- card: same outlet, headline, key sentence and image: starts with the words
-  that were lit at the end of the predecessor (_statement_lit).
+- quote: same outlet, headline, key sentence, image and full_bleed: starts with
+  the words that were lit at the end of the predecessor (_statement_lit).
 - timeline: the event list repeats the earlier events: they are drawn at once
   (_timeline_shown) at the run's common spacing (_timeline_extra); only new
   ones appear.
@@ -112,13 +112,6 @@ class Continuity:
                 sh["_statement_lit"] = prev["end"]["lit"]
                 rec["run"] = same_creep
             rec["end"]["lit"] = lit_count(key_times(sh, qt["key_sentence"], dur), dur)
-        elif kind == "card":
-            c, pc = sh["card"], (p or {}).get("card", {})
-            if p and all(c.get(k) == pc.get(k) for k in ("outlet", "headline", "key_sentence",
-                                                          "image")):
-                sh["_statement_lit"] = prev["end"]["lit"]
-                rec["run"] = same_creep
-            rec["end"]["lit"] = lit_count(key_times(sh, c.get("key_sentence", ""), dur), dur)
         elif kind == "timeline":
             ev, pev = sh["timeline"]["events"], ((p or {}).get("timeline") or {}).get("events", [])
             if p and pev and ev[:len(pev)] == pev:

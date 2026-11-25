@@ -5,7 +5,7 @@ from reel_common import *  # noqa: F401,F403
 
 # Keys that belong to one visual. A shot never inherits these from its scene;
 # headline and yellow_words do inherit, so shots can share the scene headline.
-VISUAL_KEYS = ("image", "fit_image", "clip", "card", "quote", "versus", "diagram", "end_card",
+VISUAL_KEYS = ("image", "fit_image", "clip", "quote", "versus", "diagram", "end_card",
                "timeline", "keep",
                "image_source", "full_bleed", "clip_mask",
                "clip_start", "clip_end", "move", "summary", "schematic", "stat", "wipe",
@@ -94,7 +94,12 @@ def highlight_problems(s):
 QUOTE_REQUIRED = ("outlet", "date", "headline", "key_sentence", "speaker", "image", "image_source")
 QUOTE_MAX_HEADLINE_WORDS = 10
 QUOTE_MAX = 2                # quote shots per reel
-OTHER_VISUALS = ("image", "clip", "diagram", "stat", "timeline", "summary", "end_card", "card", "versus")
+RETIRED_CARD = ("scene {sid}: 'card' (the headline card) is retired. Re-plan the shot from SKILL.md "
+                "\"Statement shots\": a clip of the statement; the statement highlighted on its "
+                "screenshot (\"highlight\"); claim vs denial (\"versus\"); the denial on the chain "
+                "(\"diagram\": {{\"deny\"}}); a quote over a real photo of who said it (\"quote\", "
+                "with \"body\" in place of \"faint_body\"); else a labelled AI illustration.")
+OTHER_VISUALS = ("image", "clip", "diagram", "stat", "timeline", "summary", "end_card", "versus")
 
 
 def quote_problems(s, in_hook):
@@ -521,7 +526,7 @@ def validate(scenes, args, man=None):
                 errors.append(f"scene {sid}: still planned ({pl['visual']!r}), and this stage "
                               "renders it. Put in its approved asset, following the planned "
                               "placement, and remove 'planned' (SKILL.md, \"User in the loop\").")
-            elif any(s.get(k) for k in ("image", "clip", "card", "quote", "versus", "diagram",
+            elif any(s.get(k) for k in ("image", "clip", "quote", "versus", "diagram",
                                         "timeline", "stat")) \
                     or (s.get("end_card") and s.get("pointer")):
                 warnings.append(f"scene {sid}: has its visual; remove 'planned'.")
@@ -530,12 +535,12 @@ def validate(scenes, args, man=None):
                           "to the full story. Fill it with python3 scripts/fetch_preview.py "
                           "<article url> (SKILL.md, \"End card\").")
         elif not has_visual and not s.get("end_card") and not args.allow_plain:
-            errors.append(f"scene {sid}: no image, clip, card, diagram or timeline. Add one, or "
+            errors.append(f"scene {sid}: no image, clip, quote, versus, diagram, stat or timeline. Add one, or "
                           "pass --allow-plain and justify it in the delivery notes.")
         for key in ("image", "clip", "audio"):
             if s.get(key) and not os.path.exists(s[key]):
                 errors.append(f"scene {sid}: {key} file not found: {s[key]}")
-        for path in (s.get("image"), (s.get("card") or {}).get("image"),
+        for path in (s.get("image"),
                      (s.get("quote") or {}).get("image") if isinstance(s.get("quote"), dict) else None,
                      ((s.get("versus") or {}).get("claim") or {}).get("image")
                      if isinstance(s.get("versus"), dict) and isinstance(s["versus"].get("claim"), dict)
@@ -560,20 +565,8 @@ def validate(scenes, args, man=None):
             elif len(s["headline"].split()) < 3 and not s.get("quote"):
                 warnings.append(f"scene {sid}: headline {s['headline']!r} has under 3 words; check "
                                 "a viewer reading only it knows who did what (SKILL.md, Headlines).")
-        if s.get("card") and not all(s["card"].get(k) for k in ("outlet", "headline")):
-            errors.append(f"scene {sid}: card needs 'outlet' and 'headline'.")
-        elif s.get("card") and len(s["card"]["headline"].replace("…", " ").split()) > 10:
-            errors.append(f"scene {sid}: card headline has "
-                          f"{len(s['card']['headline'].replace('…', ' ').split())} words; the limit "
-                          "is 10. Trim it to a verbatim excerpt, marking cut words with an ellipsis.")
-        card_img = (s.get("card") or {}).get("image")
-        if card_img and not os.path.exists(card_img):
-            errors.append(f"scene {sid}: card image not found: {card_img}")
-        elif card_img and not s["card"].get("image_source"):
-            errors.append(f"scene {sid}: card image needs 'image_source' (e.g. 'IMAGE: CNA, 29 OCT 2026').")
-        if s.get("card") and i == 0 and j == 0 and not card_img:
-            errors.append(f"scene {sid}: a headline card that opens the reel needs a representative "
-                          "'image' on the card (see SKILL.md, Headline cards).")
+        if s.get("card"):
+            errors.append(RETIRED_CARD.format(sid=sid))
         if s.get("quote") is not None:
             errors += [f"scene {sid}: {e}" for e in quote_problems(s, i in hook)]
         if s.get("versus") is not None:
@@ -618,14 +611,14 @@ def validate(scenes, args, man=None):
         if s.get("disinformation") and ((i == 0 and j == 0) or s.get("end_card")):
             errors.append(f"scene {sid}: disinformation material may not open the reel "
                           "or appear on the end card.")
-        if "move" in s and (s["move"] not in MOVES or not s.get("image") or s.get("card")):
+        if "move" in s and (s["move"] not in MOVES or not s.get("image")):
             errors.append(f"scene {sid}: 'move' must be one of {', '.join(MOVES)}, on a still "
                           f"image shot, got {s['move']!r}.")
         if i in hook and s.get("full_bleed") is False:
             errors.append(f"scene {sid}: the hook fills the frame; \"full_bleed\": false is not "
                           "allowed on a hook shot. Tighten the keep box to the subject, pick a "
                           "photo that fits 9:16, or use a clip.")
-        if i in hook and s.get("image") and not s.get("clip") and not s.get("card"):
+        if i in hook and s.get("image") and not s.get("clip"):
             warnings.append(f"scene {sid}: the hook is a still image. Footage or a Muse video "
                             "holds the first second far better; log in facts.md why no clip "
                             "works if you keep the still.")
@@ -636,7 +629,7 @@ def validate(scenes, args, man=None):
             errors.append(f"scene {sid}: 'wipe' must be \"left\" or \"up\", got {s['wipe']!r}.")
         if s.get("wipe") and i == 0 and j == 0:
             errors.append(f"scene {sid}: the first shot has nothing to wipe from.")
-        if i in hook and s.get("image") and not s.get("card") and not s.get("clip") \
+        if i in hook and s.get("image") and not s.get("clip") \
                 and s.get("move") not in MOVES:
             errors.append(f"scene {sid}: the hook can't be a still image. Use a clip (real "
                           "footage or an AI video), or give the image a 'move' (push, pan "
@@ -812,7 +805,6 @@ def load_manifest(path):
             s["image"] = s["fit_image"]   # legacy key; fit is now the default
         for key in ("image", "clip", "audio"):
             resolve(s, key)
-        resolve(s.get("card"), "image")
         resolve(s.get("quote"), "image")
         resolve((s.get("versus") or {}).get("claim"), "image")
         resolve(s.get("pointer"), "photo")

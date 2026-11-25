@@ -1,9 +1,9 @@
 """The reel's story background (SKILL.md, "Background").
 
 Faint flat shapes in two fixed tints of the reel's blue, drawn by the build
-behind every shot that would otherwise show plain blue: headline cards
-without an image, stat shots without a motion clip, the timeline, the end
-card and the space around an inset. Set once in the manifest:
+behind every shot that would otherwise show plain blue: inset quotes, claim vs
+denial, stat shots without a motion clip, the timeline, the end card and the
+space around an inset. Set once in the manifest:
 
   "background": {"preset": "posts"}
   "background": {"preset": "custom", "shapes": [...]}
@@ -437,7 +437,7 @@ class _Custom:
 def uses_background(sh):
     """Whether a shot shows the story background: every shot that would
     otherwise show plain blue. Clips, diagrams (they have their own motion
-    clip), stat shots with a motion clip, headline cards with an image, and
+    clip), stat shots with a motion clip, full-bleed quotes, and
     stills (blurred fill) don't; a still with an inset move does, around the
     inset."""
     if sh.get("clip") or sh.get("diagram"):
@@ -446,8 +446,6 @@ def uses_background(sh):
         return not sh["quote"].get("full_bleed")
     if sh.get("versus"):
         return True
-    if sh.get("card"):
-        return not sh["card"].get("image")
     if sh.get("stat"):
         return not sh["stat"].get("motion_clip")
     if sh.get("timeline") or sh.get("summary") or sh.get("end_card"):

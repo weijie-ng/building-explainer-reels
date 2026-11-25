@@ -34,7 +34,7 @@ def source_label(scene):
             label += " · AI MOTION"
         return label
     if mat == "recreated":
-        return ""   # cards show their outlet on the card itself
+        return ""   # a quote shows its outlet and photo credit itself
     return scene.get("image_source", "")
 
 
@@ -132,19 +132,10 @@ def text_layer(scene, with_source=True):
 
 def header_bottom(scene):
     """Lowest y of a shot's locked top text (tag, source line, headline;
-    a headline card's outlet and headline): the caption goes below it."""
+    a quote's outlet and headline): the caption goes below it."""
     from PIL import Image, ImageDraw
     if scene.get("quote"):
         return quote_header(scene)[1]
-    if scene.get("card"):
-        card = scene["card"]
-        d = ImageDraw.Draw(Image.new("RGB", (W, H)))
-        _, y = text_layer({k: scene[k] for k in ("disinformation",) if k in scene},
-                          with_source=False)
-        y += 34 * len(wrap(d, card["outlet"], font(MONO_BOLD, 26), HEADLINE_WRAP)) + 12
-        y += 62 * sum(len(wrap(d, p, font(BOLD, 52), HEADLINE_WRAP))
-                      for p in card["headline"].split("\n"))
-        return y + (28 if card.get("image") and card.get("image_source") else 0)
     if scene.get("summary"):
         d = ImageDraw.Draw(Image.new("RGB", (W, H)))
         return SAFE_TOP + 62 * len(wrap(d, summary_title(scene), font(BOLD, 52), HEADLINE_WRAP))
@@ -561,103 +552,6 @@ def scrim(head_end, block_top):
         bot_a = 205 if yy >= block_top else max(0, 205 * (1 - (block_top - yy) / 150))
         grad.putpixel((0, yy), int(max(top_a, bot_a)))
     return grad.resize((W, H))
-
-
-def render_card(scene, dur):
-    from PIL import Image, ImageDraw
-    card = scene["card"]
-    # The tag stays locked; the card content below it creeps with the shot.
-    tag_layer, top = text_layer({k: scene[k] for k in ("disinformation",)
-                                 if k in scene}, with_source=False)
-
-    cache = {}
-
-    def frame(n_lit):
-        f_out = font(MONO_BOLD, 26)
-        f2, f3 = font(REG, 26), font(BOLD, 34)
-        body = card.get("faint_body", "")
-        if card.get("image"):
-            # Full-frame picture card: outlet and headline at the top, the
-            # line-and-dot, body and key sentence anchored above the bottom safe area,
-            # dark gradients behind both so every line stays readable.
-            probe = ImageDraw.Draw(Image.new("RGB", (W, H)))
-            key_lines = wrap(probe, card.get("key_sentence", ""), f3, 580)
-            body_lines = wrap(probe, body, f2, 560)
-            key_top = KEEP_BOTTOM - (len(key_lines) * 46 + 24)
-            body_top = key_top - 30 - len(body_lines) * 36
-            dot_top = body_top - 70
-            if "base" not in cache:
-                im = cover_on_keep(card["image"], card.get("keep", (0, 0, 1, 1)))
-                d = ImageDraw.Draw(im)
-                y = top + 34 * len(wrap(d, card["outlet"], f_out, HEADLINE_WRAP))
-                head_end = draw_headline(ImageDraw.Draw(Image.new("RGB", (W, H))), y + 12,
-                                         card["headline"], card.get("yellow_words"), size=HEADLINE_SIZE)
-                im.paste(Image.new("RGB", (W, H), BLACK), (0, 0),
-                         scrim(max(head_end + 50, content_top(scene)), dot_top - 10))
-                cache["base"] = im
-            im = cache["base"].copy()
-            d = ImageDraw.Draw(im)
-            y = top
-            for line in wrap(d, card["outlet"], f_out, HEADLINE_WRAP):
-                d.text((40, y), line, font=f_out, fill=(200, 210, 230))
-                y += 34
-            y = draw_headline(d, y + 12, card["headline"], card.get("yellow_words"), size=HEADLINE_SIZE)
-            if card.get("image_source"):
-                d.text((40, y + 10), card["image_source"], font=font(REG, 18), fill=SOURCE_TEXT)
-            d.line([(70, dot_top + 6), (70, dot_top + 40)], fill=YELLOW, width=4)
-            d.ellipse([58, dot_top + 40, 82, dot_top + 64], fill=YELLOW)
-            y = body_top
-        else:
-            im = canvas(scene)
-            d = ImageDraw.Draw(im)
-            y = top
-            for line in wrap(d, card["outlet"], f_out, HEADLINE_WRAP):
-                d.text((40, y), line, font=f_out, fill=(170, 185, 210))
-                y += 34
-            y = draw_headline(d, y + 12, card["headline"], card.get("yellow_words"), size=HEADLINE_SIZE)
-            y = max(y, content_top(scene) - 20)     # the line-and-dot starts below the captions
-            d.line([(70, y + 20), (70, y + 140)], fill=YELLOW, width=4)
-            d.ellipse([58, y + 140, 82, y + 164], fill=YELLOW)
-            y += 190
-        for line in wrap(d, body, f2, 560):
-            d.text((110, y), line, font=f2, fill=FAINT)
-            y += 36
-        y += 30
-        lines = wrap(d, card.get("key_sentence", ""), f3, 580)
-        # The key sentence sits on a panel like the end card's summary panels
-        # (rounded, shaded, soft shadow), not a flat strip.
-        plate, ppad = panel_plate(640, len(lines) * 46 + 24)
-        if im.mode == "RGBA":
-            im.alpha_composite(plate, dest=(40 - ppad, y - ppad))
-        else:
-            im.paste(plate, (40 - ppad, y - ppad), plate)
-        # Each line's band runs yy-2 to yy+42, lines 46px apart: starting at
-        # y+15 centres the bands in the panel (13px above and below, as at
-        # the left), and the text is centred in its band.
-        yy, k = y + 15, 0
-        for line in lines:
-            x = 60
-            spans = []                      # (word, x, lit) for this line
-            for w in line.split():
-                spans.append((w, x, k < n_lit))
-                x += d.textlength(w + " ", font=f3)
-                k += 1
-            # One continuous highlighter band under the lit words of the line
-            # (they are always a prefix of the line), growing word by word.
-            lit_spans = [s for s in spans if s[2]]
-            if lit_spans:
-                last_w, last_x, _ = lit_spans[-1]
-                marker_band(im, (spans[0][1] - 7, yy - 2,
-                                 last_x + d.textlength(last_w, font=f3) + 7, yy + 42))
-            for w, wx, lit in spans:
-                d.text((wx, yy), w, font=f3, fill=BLACK if lit else WHITE)
-            yy += 46
-        return im
-
-    n = len(card.get("key_sentence", "").split())
-    times = key_times(scene, card.get("key_sentence", ""), dur)
-    lit0 = sum(1 for t in times if t <= 0)
-    return [(frame(lit0), tag_layer, 0.0)] +            [(frame(i), tag_layer, times[i - 1]) for i in range(lit0 + 1, n + 1)]
 
 
 # --- statement-shot drawing helpers ------------------------------------------
@@ -2392,8 +2286,6 @@ def render_shot(sh, dur, work, name, warnings):
         stages = render_quote(sh, dur)
     elif sh.get("versus"):
         stages = render_versus(sh, dur)
-    elif sh.get("card"):
-        stages = render_card(sh, dur)
     elif sh.get("stat") and sh["stat"].get("motion_clip"):
         return stages_over_clip(render_stat(sh, dur), sh["stat"]["motion_clip"],
                                 float(sh["stat"].get("clip_start", 0)), dur, work, name)
@@ -2420,7 +2312,7 @@ def render_shot(sh, dur, work, name, warnings):
     # Grain only on flat graphics, never on real images.
     # A shot that continues the previous one's image does not rerun its move:
     # "_run_move" (set by the planner) is the move of the first shot of the run.
-    move = sh.get("_run_move", sh.get("move")) if sh.get("image") and not sh.get("card") else None
+    move = sh.get("_run_move", sh.get("move")) if sh.get("image") else None
     bg = story_background(sh["_background"]) if sh.get("_background") else None
     return stages_to_video(stages, dur, work, name, creep=sh.get("_run_creep", sh.get("creep", "in")),
                            grain=not (sh.get("image") or (sh.get("quote") or {}).get("full_bleed")), move=move,

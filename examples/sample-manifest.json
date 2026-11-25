@@ -1,7 +1,7 @@
 {
   "title": "Sample reel (manifest shape)",
   "output": "sample_reel.mp4",
-  "max_duration": 65,
+  "max_duration": 70,
   "music_bed": true,
   "background": {
     "preset": "posts"
@@ -86,27 +86,41 @@
       ]
     },
     {
-      "id": "denial-card",
+      "id": "denial-versus",
       "section": "confirmed",
       "narration": "So did that meeting happen? Dino, Saiful, and the Singapore embassy said no such visit took place.",
-      "material": "recreated",
-      "card": {
-        "outlet": "THE STRAITS TIMES",
-        "headline": "Singapore embassy rejects meeting claim",
-        "yellow_words": [
-          "rejects"
-        ],
-        "faint_body": "The embassy dismissed the alleged visit as disinformation.",
-        "key_sentence": "No such visit took place."
+      "material": "real",
+      "headline": "A CLAIMED MEETING, DENIED",
+      "yellow_words": [
+        "DENIED"
+      ],
+      "versus": {
+        "claim": {
+          "image": "meeting_posts.jpg",
+          "keep": [
+            0.0,
+            0.0,
+            1.0,
+            1.0
+          ],
+          "source": "CNA • MEETING-CLAIM POSTS",
+          "flagged": "CNA Verify"
+        },
+        "denial": {
+          "outlet": "THE STRAITS TIMES",
+          "date": "25 OCT 2026",
+          "key_sentence": "No such visit took place.",
+          "speaker": "Singapore embassy"
+        }
       }
     },
     {
       "id": "denial-x",
-      "narration": "The chain was denied.",
+      "narration": "GIC and Temasek called the chain untrue.",
       "material": "diagram",
       "headline": "ALL SIDES DENY THE CHAIN",
       "yellow_words": [
-        "DENIED"
+        "DENY"
       ],
       "diagram": {
         "nodes": [
@@ -115,7 +129,13 @@
           "MSCI",
           "IDX"
         ],
-        "stage": "X"
+        "stage": "X",
+        "deny": {
+          "quote": "Untrue",
+          "who": "GIC AND TEMASEK",
+          "source": "CNA • 21 OCT 2026",
+          "word": "untrue"
+        }
       },
       "wipe": "left"
     },
@@ -164,6 +184,17 @@
             0.95,
             0.9
           ],
+          "highlight": {
+            "text": "Tying it to MSCI interference is false.",
+            "boxes": [
+              [
+                0.07,
+                0.42,
+                0.93,
+                0.52
+              ]
+            ]
+          },
           "headline": "THE MSCI LINK IS FALSE",
           "yellow_words": [
             "FALSE"
@@ -184,6 +215,30 @@
         "value": "~400",
         "label": "posts spreading the claims",
         "source": "CNA VERIFY • 29 OCT 2026"
+      }
+    },
+    {
+      "id": "verify-quote",
+      "narration": "CNA Verify was plain. The posts offered no evidence.",
+      "material": "recreated",
+      "quote": {
+        "outlet": "CNA",
+        "date": "29 OCT 2026",
+        "headline": "CNA Verify finds no evidence for chain",
+        "yellow_words": [
+          "no"
+        ],
+        "body": "The fact-check traced the claim to unverified posts.",
+        "key_sentence": "The posts offered no evidence.",
+        "speaker": "CNA Verify",
+        "image": "cna_verify_desk.jpg",
+        "image_source": "CNA • 2026",
+        "keep": [
+          0.1,
+          0.1,
+          0.9,
+          0.9
+        ]
       }
     },
     {
