@@ -444,7 +444,7 @@ def uses_background(sh):
         return False
     if sh.get("quote"):
         return not sh["quote"].get("full_bleed")
-    if sh.get("versus"):
+    if sh.get("versus") or sh.get("social"):
         return True
     if sh.get("stat"):
         return not sh["stat"].get("motion_clip")

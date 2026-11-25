@@ -20,6 +20,9 @@ def canvas(scene):
 # --- shared overlay text -----------------------------------------------------
 
 def source_label(scene):
+    if scene.get("social"):
+        from reel_social import social_label
+        return social_label(scene)
     mat = scene.get("material")
     if mat == "ai":
         return AI_MAP_LABEL if scene.get("schematic") else AI_LABEL
@@ -119,6 +122,10 @@ def text_layer(scene, with_source=True):
     y = SAFE_TOP
     if scene.get("disinformation"):
         y = draw_tag(ov, y, "DISINFORMATION POST", RED, note=f"flagged by {scene['disinformation']}")
+    elif scene.get("social"):
+        from reel_social import social_tagged
+        if social_tagged(scene):
+            y = draw_tag(ov, y, "DISINFORMATION POST", RED)
     src = source_label(scene) if with_source else ""
     if src:
         f = font(MONO_BOLD, 18)
@@ -2607,6 +2614,9 @@ def render_shot(sh, dur, work, name, warnings):
         stages = render_quote(sh, dur)
     elif sh.get("versus"):
         stages = render_versus(sh, dur)
+    elif sh.get("social"):
+        from reel_social import render_social
+        stages = render_social(sh, dur)
     elif sh.get("stat") and sh["stat"].get("motion_clip"):
         return stages_over_clip(render_stat(sh, dur), sh["stat"]["motion_clip"],
                                 float(sh["stat"].get("clip_start", 0)), dur, work, name)

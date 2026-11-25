@@ -49,7 +49,7 @@ without rebuilding the rest:
   mux      join the shots, burn the captions, mux -> --out, then the self-check
   sync     check_sync.py on --out: captions against the voice (S1-S6)
 Modules: reel_common (constants, helpers), reel_manifest (loading,
-validation), reel_continuity (what carries on across a cut), reel_render (shot renderers, stat, wipe), reel_pace (slideshow check), reel_subs (phrasing, Whisper
+validation), reel_continuity (what carries on across a cut), reel_render (shot renderers, stat, wipe), reel_social (Facebook and Instagram posts), reel_pace (slideshow check), reel_subs (phrasing, Whisper
 timing, caption ASS), reel_audio (narration, music, loudness), check_sync (sync check),
 check_ai_animation (how long an AI animation of a graphic stays faithful),
 check_card_hold (how long the finished end card stays on screen).
@@ -153,6 +153,25 @@ Scene types:
   disinformation tag, naming who flagged it), the denial panel below with the
   key sentence lit on its spoken time; the claim then dims and takes a red X.
   Never opens the reel; used once.
+- social: {"form": "post" | "rumours" | "comments" | "voices" | "camps", ...}.
+  Facebook and Instagram posts recreated from the saved record (material
+  "recreated"; only in beats whose section is "chatter"; never in the hook; one
+  visual per shot). Forms: post: "post": {...}; rumours: "posts": [2-3] (each
+  may have a "cue"); comments: "outlet_post": {...} (with "photo") and
+  "comments": [2-3]; voices: "light" (shared words, lit in every post), "cue"
+  (required) and "posts": [3-5]; camps: "groups": [2 x {"label", "light",
+  "cue"?, "posts": [1-2]}], where each post marks its own "light" words and all
+  of a group's lit words light together when the narration says the group's
+  "light". A post: "platform" (facebook | instagram), "name", "avatar" (profile
+  picture file), "date" ("22 Oct 2026"), "text" (the exact words, an excerpt
+  with "...", or the translation), "light" (its words to light; not in
+  voices), "kind" (opinion | false | unchecked), and optionally "debunked_by"
+  (required on, and only on, a false post), "translated_from", "photo" + "keep"
+  (the one-post card and the outlet's post only; an Instagram one-post card
+  needs a photo), "cue". The build adds the tag from the kinds (DISINFORMATION
+  POST when any post is false or unchecked; take out the shot-level
+  "disinformation"), the label on voices and camps (platforms and date range),
+  the FALSE line on a false post, and no counts (likes, shares).
 - diagram: {"nodes": [...], "stage": int | "X", "reveal": true,
   "cross_after": 1, "deny": {"quote", "who", "source", "word"},
   "motion_clip": "chain_motion.mp4", "clip_start": 0}.
@@ -252,9 +271,11 @@ wins):
   the beat's tallest header stack, one position per beat. Each shot's own
   content (keep box, diagram, quote panel, timeline, summary panels) starts
   below the two-line caption band.
-- Every scene needs a visual (image, clip, quote, versus, diagram, stat, timeline) unless it is
+- Every scene needs a visual (image, clip, quote, versus, social, diagram, stat, timeline) unless it is
   the end card or --allow-plain is passed, or, before any stage that renders
   it, carries "planned". "body" paragraphs are dropped (no double text).
+- Social shots belong in the chatter section only; at digits, "most" or
+  "majority" in that section, the dry run warns.
 - A disinformation scene may not open the reel or be the end card.
 - No status tags: a scene with "label" or "label_color" is rejected.
 - Caption timing: Whisper word timestamps from each beat's own narration
@@ -304,7 +325,8 @@ from reel_common import *  # noqa: E402,F401,F403
 
 # Modules that draw shots: a change to any of them (a skill update) re-renders
 # every cached shot.
-RENDERER_MODULES = ("reel_render.py", "reel_background.py", "reel_pointer.py", "reel_common.py")
+RENDERER_MODULES = ("reel_render.py", "reel_background.py", "reel_pointer.py", "reel_common.py",
+                    "reel_social.py")
 from reel_subs import (WHISPER_MODEL, whisper_words, match_words, apply_nudges, phrase_times,  # noqa: E402
                        caption_events, write_ass, speech_segments, snap_to_speech,
                        SNAP_PAUSE, SNAP_DB, SNAP_HIGHPASS)
@@ -314,6 +336,7 @@ from reel_render import (render_shot, source_label, diagram_plate, header_bottom
                          apply_wipe, stat_times, summary_hold, card_rows,
                          captioned, quote_layout, versus_layout, deny_callout,
                          versus_payoff, deny_payoff)
+from reel_social import social_fit, social_files  # noqa: E402
 from reel_pace import pace_report, print_table, shot_kind, coverage  # noqa: E402
 from reel_continuity import Continuity  # noqa: E402
 from reel_background import uses_background  # noqa: E402
@@ -350,6 +373,19 @@ def cached(key_path, key):
 def save_key(key_path, key, **extra):
     with open(key_path, "w", encoding="utf-8") as f:
         json.dump({"key": key, **extra}, f)
+
+
+def shot_assets(sh):
+    """The files a shot draws (their signatures key the render cache)."""
+    assets = [sh.get("image"), sh.get("clip"),
+              (sh.get("quote") or {}).get("image"),
+              ((sh.get("versus") or {}).get("claim") or {}).get("image"),
+              (sh.get("diagram") or {}).get("motion_clip"),
+              (sh.get("stat") or {}).get("motion_clip"),
+              (sh.get("pointer") or {}).get("photo") if isinstance(sh.get("pointer"), dict) else None]
+    if sh.get("social"):
+        assets += social_files(sh)
+    return [a for a in assets if a]
 
 
 class Build:
@@ -601,7 +637,7 @@ class Build:
             problems.append("Card too brief to read (SKILL.md, \"End card\"):\n  "
                             + "\n  ".join(hold_errors))
         if layout_errors:
-            problems.append("Statement shot doesn't fit (SKILL.md, \"Statement shots\"):\n  "
+            problems.append("Statement or social shot doesn't fit (SKILL.md, \"Statement shots\", \"Social shots\"):\n  "
                             + "\n  ".join(layout_errors))
         if problems:
             sys.exit("\n".join(problems))
@@ -619,6 +655,7 @@ class Build:
         for n, (i, j, sh, dur, name) in enumerate(plan):
             dia = sh.get("diagram") or {}
             check = (quote_layout if sh.get("quote") else versus_layout if sh.get("versus")
+                     else social_fit if sh.get("social")
                      else deny_callout if dia.get("deny") and dia.get("stage") == "X" else None)
             if check is None:
                 continue
@@ -631,7 +668,7 @@ class Build:
                     msg = msg.replace(f"{sid}:", f"{sid} shot {j + 1}:", 1)
                 errors.append(msg)
                 continue
-            if check is quote_layout:
+            if check in (quote_layout, social_fit):
                 continue
             nxt = plan[n + 1][2] if n + 1 < len(plan) else {}
             if check is deny_callout and nxt.get("_diagram_cross") and (nxt.get("diagram") or {}).get("deny"):
@@ -656,12 +693,7 @@ class Build:
         warnings, rendered = [], 0
         keys = []
         for n, (i, j, sh, dur, name) in enumerate(plan):
-            assets = [sh.get("image"), sh.get("clip"),
-                      (sh.get("quote") or {}).get("image"),
-                      ((sh.get("versus") or {}).get("claim") or {}).get("image"),
-                      (sh.get("diagram") or {}).get("motion_clip"),
-                      (sh.get("stat") or {}).get("motion_clip"),
-                      (sh.get("pointer") or {}).get("photo") if isinstance(sh.get("pointer"), dict) else None]
+            assets = shot_assets(sh)
             # A wipe shows the previous shot's last frame, so it re-renders when that shot changes.
             prev_key = keys[n - 1] if sh.get("wipe") and n else None
             keys.append(digest([{k: v for k, v in sh.items() if k not in ("_mode",)}, round(dur, 4),
@@ -716,7 +748,7 @@ class Build:
             if i not in indices:
                 continue
             n = frames_for(dur)
-            visual = next((k for k in ("clip", "quote", "versus", "image", "stat", "diagram",
+            visual = next((k for k in ("clip", "quote", "versus", "social", "image", "stat", "diagram",
                                        "timeline", "summary", "end_card") if sh.get(k)), "plain")
             headline = sh.get("headline", "")
             if isinstance(sh.get("quote"), dict) and sh["quote"].get("headline"):
