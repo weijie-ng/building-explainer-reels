@@ -324,23 +324,37 @@ def is_dark(pic, box_px):
     return bool(g.size and g.mean() < 110)
 
 
+def ink_mask(pic, box_px, dark):
+    """The ink of a region of the screenshot as a boolean array (rows, columns):
+    light pixels on a dark page, dark pixels on a light one."""
+    import numpy as np
+    x0, y0, x1, y1 = (int(round(v)) for v in box_px)
+    g = np.asarray(pic.crop((x0, y0, x1, y1)).convert("L"))
+    return (g > 128) if dark else (g < 128)
+
+
+def box_px(pic, b):
+    """A highlight box (fractions of the image) in whole image pixels."""
+    return tuple(int(round(v)) for v in (b[0] * pic.width, b[1] * pic.height,
+                                         b[2] * pic.width, b[3] * pic.height))
+
+
 def highlight_words(pic, boxes, text):
     """Where each word of `text` sits in the screenshot: (box index, x0, x1) in
-    image pixels, in reading order. Words are found from the ink profile of each
-    box (columns with ink, split at gaps wider than a fifth of the line height).
-    If the count differs from the words of `text` but there is one box per word,
-    each box is one word; otherwise ValueError."""
+    image pixels, in reading order. With one box per word, each box is one word
+    (no search). Otherwise words are found from the ink profile of each box
+    (columns with ink, split at gaps wider than a fifth of the line height);
+    ValueError when the count differs from the words of `text`."""
     import numpy as np
     words = text.split()
-    found, wide = [], []
+    if len(boxes) == len(words):
+        return [(bi, px[0], px[2]) for bi, px in enumerate(box_px(pic, b) for b in boxes)]
+    found = []
     for bi, b in enumerate(boxes):
-        x0, y0, x1, y1 = (int(round(v)) for v in (b[0] * pic.width, b[1] * pic.height,
-                                                  b[2] * pic.width, b[3] * pic.height))
-        wide.append((bi, x0, x1))
-        g = np.asarray(pic.crop((x0, y0, x1, y1)).convert("L"))
-        if not g.size:
+        x0, y0, x1, y1 = box_px(pic, b)
+        if x1 <= x0 or y1 <= y0:
             continue
-        ink = (g > 128) if is_dark(pic, (x0, y0, x1, y1)) else (g < 128)
+        ink = ink_mask(pic, (x0, y0, x1, y1), is_dark(pic, (x0, y0, x1, y1)))
         cols = np.flatnonzero(ink.any(axis=0))
         min_gap = max(4, (y1 - y0) // 5)
         start = prev = None
@@ -355,10 +369,36 @@ def highlight_words(pic, boxes, text):
             found.append((bi, x0 + int(start), x0 + int(prev) + 1))
     if len(found) == len(words):
         return found
-    if len(boxes) == len(words):
-        return wide
     raise ValueError(f"highlight: found {len(found)} words in the boxes but 'text' has {len(words)}. "
                      "Draw one box per line, tight to the line, or one box per word.")
+
+
+UNDERLINE_CLEAR = 2          # screen px kept free between the ink and a dark screenshot's underline
+
+
+def underline_rows(pic, box, span, dark, s, y, thick):
+    """Where a dark screenshot's underline goes, as (top screen row, thickness):
+    just below the lowest ink row of the box (the same ink profile as the word
+    search), in the gap down to the next ink across the underline's columns,
+    so below the box when the gap inside it is too small. The line keeps
+    UNDERLINE_CLEAR px free of ink above and below and thins to fit a narrow
+    gap, so it never covers an ink pixel; None when the gap has no room."""
+    import math
+    import numpy as np
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    rows = np.flatnonzero(ink_mask(pic, (x0, y0, x1, y1), dark).any(axis=1))
+    first = y0 + int(rows[-1]) + 1 if len(rows) else y0     # the first row under the ink
+    ux0, ux1 = max(0, math.floor(span[0]) - 2), min(pic.width, math.ceil(span[1]) + 2)
+    limit = min(pic.height, y1 + 2 * (y1 - y0))
+    below = ink_mask(pic, (ux0, first, ux1, limit), dark).any(axis=1) if limit > first else []
+    hits = np.flatnonzero(below)
+    top = math.ceil(y + s * first) + UNDERLINE_CLEAR
+    if len(hits):           # the next ink below: the line ends clear of it
+        room = math.floor(y + s * (first + int(hits[0]))) - UNDERLINE_CLEAR - top
+    else:                   # nothing below within reach (or the image ends)
+        room = thick
+    room = min(room, thick)
+    return (top, room) if room >= 2 else None
 
 
 def highlight_timing(scene, dur):
@@ -389,6 +429,16 @@ def render_highlight(scene, dur, warnings):
     kt, t_dim, _ = highlight_timing(scene, dur)
     settled = bool(scene.get("_statement_settled"))
     lit0 = min(int(scene.get("_statement_lit", 0)), len(words))
+    under = {}                 # dark boxes: the underline's (top row, thickness) on screen
+    for bi, b in enumerate(boxes):
+        mine = [w for w in words if w[0] == bi]
+        if dark[bi] and mine:
+            under[bi] = underline_rows(pic, b, (mine[0][1] - 4, mine[-1][2] + 4), True, s, y,
+                                       max(4, round(0.08 * s * (b[3] - b[1]))))
+            if under[bi] is None:
+                warnings.append(f"{scene_tag(scene)}highlight box {bi + 1} is on a dark screenshot with "
+                                "no ink-free row under its text, so its words get no underline; capture "
+                                "the statement with space below each line.")
 
     def scr(px, py):
         return x + s * px, y + s * py
@@ -419,10 +469,10 @@ def render_highlight(scene, dur, warnings):
                 continue
             first = mine[0][1][1] - 4
             if dark[bi]:           # no yellow band behind light text: underline it
-                thick = max(4, round(0.08 * s * (b[3] - b[1])))
-                (a, _), (c, bot) = scr(first, 0), scr(end, b[3])
-                ImageDraw.Draw(im).rectangle([round(a), round(bot) - thick, round(c), round(bot) - 1],
-                                             fill=YELLOW)
+                if under.get(bi):
+                    top, thick = under[bi]
+                    (a, _), (c, _) = scr(first, 0), scr(end, 0)
+                    ImageDraw.Draw(im).rectangle([round(a), top, round(c), top + thick - 1], fill=YELLOW)
                 continue
             (a, c), (d, e) = scr(first, b[1] + 4), scr(end, b[3] - 4)
             a, c, d, e = (int(round(v)) for v in (a, c, d, e))
