@@ -420,11 +420,12 @@ def render_highlight(scene, dur, warnings):
     hl = scene["highlight"]
     stages = render_still(scene, warnings)
     base, layer = stages[0][0], stages[0][1]
-    pic = Image.open(scene["image"])
+    with Image.open(scene["image"]) as im:
+        pic = im.convert("RGB")
     _, _, _, s, x, y, _ = still_layout(scene, pic.size, [])
     boxes = [(b[0] * pic.width, b[1] * pic.height, b[2] * pic.width, b[3] * pic.height)
              for b in hl["boxes"]]
-    words = highlight_words(pic.convert("RGB"), hl["boxes"], hl["text"])
+    words = highlight_words(pic, hl["boxes"], hl["text"])
     dark = [is_dark(pic, b) for b in boxes]
     kt, t_dim, _ = highlight_timing(scene, dur)
     settled = bool(scene.get("_statement_settled"))
@@ -1293,7 +1294,18 @@ def deny_badge(dia):
     return out, pad
 
 
+QUOTE_MARK_PAIRS = {'"': '"', "'": "'", "“": "”", "‘": "’"}
 DENY_CALLOUT_DELAY, DENY_CALLOUT_SLIDE = 0.15, 0.3   # the callout follows the ✗ by this, sliding in over this
+
+
+def callout_quote(text):
+    """The callout's quote in curly quotation marks: one pair of marks the
+    manifest already typed around it is replaced, and any other mark (a
+    trailing apostrophe) stays."""
+    t = text.strip()
+    if len(t) >= 2 and QUOTE_MARK_PAIRS.get(t[0]) == t[-1]:
+        t = t[1:-1].strip()
+    return "“" + t + "”"
 
 
 def callout_window(t_cross):
@@ -1333,7 +1345,7 @@ def deny_callout(scene):
         nxt_right = W / 2 + (probe.textlength(nodes[cross_at + 1], font=font(BOLD, 34)) + 37) / 2
     x_badge = W / 2 + dia / 2 + 18
     x0 = max(x_badge, nxt_right + 18)
-    quote = "“" + deny["quote"].strip().strip("\"'“”‘’").strip() + "”"
+    quote = callout_quote(deny["quote"])
     lines = [deny["who"], deny["source"]]
 
     def fit(left):

@@ -652,7 +652,8 @@ class Build:
         warnings, rendered = [], 0
         keys = []
         for n, (i, j, sh, dur, name) in enumerate(plan):
-            assets = [sh.get("image"), sh.get("clip"),                       (sh.get("quote") or {}).get("image"),
+            assets = [sh.get("image"), sh.get("clip"),
+                      (sh.get("quote") or {}).get("image"),
                       ((sh.get("versus") or {}).get("claim") or {}).get("image"),
                       (sh.get("diagram") or {}).get("motion_clip"),
                       (sh.get("stat") or {}).get("motion_clip"),
@@ -714,8 +715,9 @@ class Build:
             visual = next((k for k in ("clip", "quote", "versus", "image", "stat", "diagram",
                                        "timeline", "summary", "end_card") if sh.get(k)), "plain")
             headline = sh.get("headline", "")
-            if not headline and isinstance(sh.get("quote"), dict) and sh["quote"].get("headline"):
-                # A quote shot's header is the outlet's headline, quoted
+            if isinstance(sh.get("quote"), dict) and sh["quote"].get("headline"):
+                # A quote shot's header is the outlet's headline, quoted (it
+                # replaces any headline the shot inherits from its beat)
                 headline = f"“{sh['quote']['headline']}”"
             rows.append({"beat": self.scenes[i].get("id"), "shot": j + 1,
                          "start": round(t / FPS, 3), "end": round((t + n) / FPS, 3), "frames": n,

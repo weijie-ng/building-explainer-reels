@@ -27,7 +27,8 @@ follower. What continues:
   (_timeline_shown) at the run's common spacing (_timeline_extra); only new
   ones appear.
 - diagram: the node list starts with the earlier nodes: nodes already shown
-  stay (_diagram_shown), a drawn X stays drawn (_diagram_cross), and the run
+  stay (_diagram_shown), a drawn X stays drawn (_diagram_cross) with its deny
+  callout when the shot repeats "deny" (a warning when it doesn't), and the run
   shares one geometry (_diagram_n).
 - summary: same summary: panels already shown stay (_summary_shown).
 Stills, quotes, diagrams, timelines and summaries also continue the base creep."""
@@ -156,6 +157,9 @@ class Continuity:
         sh["_diagram_shown"] = shown
         if crossed and stage == "X":
             sh["_diagram_cross"] = True
+            if prev is not None and prev["sh"]["diagram"].get("deny") and not d.get("deny"):
+                warnings.append(f"{where}: continues the crossed diagram without the previous "
+                                "shot's 'deny', so the callout disappears at the cut; repeat `deny`.")
         count = len(key) if stage == "X" else int(stage)
         if count < shown:
             warnings.append(f"{where}: diagram drops from {shown} to {count} nodes; "

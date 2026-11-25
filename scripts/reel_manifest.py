@@ -6,7 +6,7 @@ from reel_common import *  # noqa: F401,F403
 # Keys that belong to one visual. A shot never inherits these from its scene;
 # headline and yellow_words do inherit, so shots can share the scene headline.
 VISUAL_KEYS = ("image", "fit_image", "clip", "quote", "versus", "diagram", "end_card",
-               "timeline", "keep",
+               "timeline", "keep", "highlight",
                "image_source", "full_bleed", "clip_mask",
                "clip_start", "clip_end", "move", "summary", "schematic", "stat", "wipe",
                "planned")
@@ -85,7 +85,8 @@ def highlight_problems(s):
         from PIL import Image
         from reel_render import highlight_words
         try:
-            highlight_words(Image.open(s["image"]).convert("RGB"), boxes, hl["text"])
+            with Image.open(s["image"]) as im:
+                highlight_words(im.convert("RGB"), boxes, hl["text"])
         except ValueError as e:
             problems.append(str(e))
     return problems
@@ -160,7 +161,8 @@ def versus_problems(s, in_hook):
     """Why a shot's 'versus' (a claim against its denial) can't be drawn, as
     messages (validate adds the scene)."""
     v = s["versus"]
-    if not isinstance(v, dict) or not isinstance(v.get("claim"), dict)             or not isinstance(v.get("denial"), dict):
+    if not isinstance(v, dict) or not isinstance(v.get("claim"), dict) \
+            or not isinstance(v.get("denial"), dict):
         return ["versus must be an object with 'claim' (image, source, flagged) and 'denial' "
                 "(outlet, date, key_sentence, speaker)."]
     c, d = v["claim"], v["denial"]
@@ -719,6 +721,14 @@ def validate(scenes, args, man=None):
         return os.path.normcase(os.path.realpath(path))
     false_files = {same_file(s[k]) for _, _, _, s in units if s.get("disinformation")
                    for k in ("image", "clip") if s.get(k)}
+    # A claim shown as disinformation in one shot is the same false material in
+    # a claim vs denial: it carries its tag there too.
+    for i, j, scene, s in units:
+        claim = (s.get("versus") or {}).get("claim") if isinstance(s.get("versus"), dict) else None
+        if isinstance(claim, dict) and claim.get("image") and not claim.get("flagged") \
+                and same_file(claim["image"]) in false_files:
+            errors.append(f"scene {scene.get('id', f'#{i}')}: the claim image {claim['image']} is shown "
+                          "as disinformation elsewhere in this reel; flag it: versus.claim.flagged.")
     false_files |= {same_file(s["versus"]["claim"]["image"]) for _, _, _, s in units
                     if isinstance(s.get("versus"), dict) and isinstance(s["versus"].get("claim"), dict)
                     and s["versus"]["claim"].get("flagged") and s["versus"]["claim"].get("image")}
