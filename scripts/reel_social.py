@@ -16,6 +16,10 @@ Produces:
   social_timing(sh, dur)     when each post's card rises and its words light
   post_layout, render_post   one post filling the band
   rumour_card, rumours_layout, render_rumours   rumours going round
+  comments_layout, render_comments              comments under the news
+  chip_layout, chip_plate    a short post as a chip
+  voices_layout, render_voices                  one story, many voices
+  camps_layout, render_camps                    two camps
   social_fit(sh)             raises the shot's layout error, if any
   render_social(sh, dur)     the shot's stages, by form
 """
@@ -23,6 +27,7 @@ Produces:
 import math
 import os
 import re
+from collections import namedtuple
 from functools import partial
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -170,20 +175,35 @@ INK = (17, 17, 17)            # post text and names
 MUTED = (101, 103, 107)       # dates, "Translated from", the action row
 RULE = (218, 221, 225)        # hairlines across a card
 FALSE_RED = (196, 30, 30)     # a debunked post's FALSE line
+BUBBLE = (240, 242, 245)      # a comment's bubble
 
 RISE = 36                     # px a card rises as it fades in...
 RISE_T = 0.35                 # ...over this many seconds
+CHIP_RISE = 22                # px a chip (and a camp's name tag) rises
+COMMENT_RISE = 18             # px a comment rises
 FIRST_IN = -0.12              # s: the first card starts rising before frame 0, so it is almost in
+ALREADY_IN = -1.0             # s: a rise long before frame 0: in from the first frame
 CUE_LEAD = 0.1                # s: a card on a cue starts rising this long before the cue is said
+COMMENT_AT, COMMENT_STEP = 0.2, 0.6   # s: comment k rises at COMMENT_AT + COMMENT_STEP * k
+VOICE_STEP = 0.22             # s: voice k >= 1 rises this long after voice k - 1, from the cue
+CAMP_STEP = 0.18              # s: a camp's chip k rises CAMP_STEP * (k + 1) after its name tag
 BAND_CLEAR = 8                # the cards end this far above KEEP_BOTTOM (room for their shadow)
 
 NAME_GAP, ICON_GAP = 14, 12   # px: avatar to name, name to the platform icon
 NAME_MAX_LINES = 2
-TRANS_SIZE, TRANS_H = 19, 34  # the "Translated from" line under a post's text
+TRANS_SIZE, TRANS_H = 19, 34  # the "Translated from" line under a post's text...
+TRANS_LH = 24                 # ...and the pitch of its lines when it wraps
 FALSE_SIZE, FALSE_LH, FALSE_H = 18, 22, 40   # the FALSE line's type, line pitch, one-line height
 FALSE_TEXT_X = 22             # the FALSE text starts this far right of its red dot's left edge
+FALSE_AT = 12                 # a compact card's text (or translated line) to its FALSE line's rule
+
+# A card's head row, from the card's top-left: the avatar's top-left (x, y)
+# and diameter d, the name's and date's type sizes, and the platform icon's
+# size; the icon's right edge sits `inset` px in from the card's right edge.
+Head = namedtuple("Head", "x y d name meta icon inset")
 
 POST_W, POST_PX = 640, 28     # the one-post card's width and side padding
+POST_HEAD = Head(POST_PX - 6, 22, 64, 26, 20, 44, POST_PX)
 POST_SIZES = (42, 38, 36, 34, 32, 30)
 POST_SIZES_PHOTO = (30, 28, 26)
 POST_PHOTO_H = (220, 560)     # the one-post photo's height range
@@ -191,9 +211,40 @@ POST_FOOT = 70                # the content's end to the card's end: the action 
 POST_FALSE_AT = 66            # the content's end to the FALSE line's rule, under the action row
 POST_FIT_ERROR = ("social post: the text doesn't fit above y=1030 at the smallest size; show an "
                   "excerpt (cut words marked …).")
-RUMOUR_W, RUMOUR_GAP = 640, 22
-RUMOURS_FIT_ERROR = ("social rumours: the cards don't fit above y=1030; show shorter excerpts or "
-                     "fewer posts.")
+RUMOUR_W, RUMOUR_PX, RUMOUR_GAP = 640, 24, 22
+RUMOUR_HEAD = Head(20, 20, 54, 23, 18, 38, RUMOUR_PX)
+FIT_ERROR = "social {}: the cards don't fit above y=1030; show shorter excerpts or fewer posts."
+
+# Comments under the news: the outlet's post as a card, its comments on it.
+OUTLET_W, OUTLET_PX = 640, 24
+OUTLET_HEAD = Head(20, 20, 56, 24, 19, 38, OUTLET_PX)
+OUTLET_SIZE, OUTLET_LH = 27, 36     # the outlet's text, bold
+OUTLET_PHOTO_H = 120
+LABEL_H = 46                  # the "Most relevant comments" row under the photo
+COMMENT_AV, COMMENT_AV_Y = 46, 4    # a comment's avatar, at the card's text column
+COMMENT_BUB_X = 58            # its bubble starts this far right of the avatar's left edge...
+COMMENT_BUB_W = OUTLET_W - 2 * OUTLET_PX - COMMENT_BUB_X   # ...and runs to the card's padding
+COMMENT_IN, COMMENT_TOP = 16, 12    # the bubble's side padding; its name's top
+COMMENT_NAME_SIZE, COMMENT_NAME_LH = 20, 26
+COMMENT_SIZE, COMMENT_LH = 27, 35
+COMMENT_FOOT, COMMENT_GAP = 16, 12  # under a bubble's text; between bubbles
+COMMENTS_FOOT = 10            # under the last bubble
+
+# A short post as a chip: the avatar at the top-left, the name and icon on the
+# first row, the text under them, wrapped to at most CHIP_MAX_LINES.
+CHIP_AV, CHIP_IN = 42, 14     # the avatar, inset CHIP_IN from the chip's top-left
+CHIP_TEXT_X, CHIP_RIGHT = 66, 22    # the text column's left edge; the padding right of it
+CHIP_NAME_SIZE, CHIP_NAME_LH = 19, 24
+CHIP_ICON, CHIP_ICON_GAP = 22, 10
+CHIP_SIZE, CHIP_LH = 27, 36
+CHIP_FOOT = 12                # under the text, without a FALSE line
+CHIP_RADIUS = 20
+CHIP_MAX_LINES = 2
+VOICES_W, CAMPS_W = 470, 500  # the chips' text width at most
+CHIP_GAP = 14                 # between voices
+VOICE_STAGGER = 26            # each voice steps this far in from its side, in turn
+CAMP_CHIP_X = 64              # a camp's chips sit indented under its name tag (at x = 40)
+TAG_GAP, CAMP_CHIP_GAP, CAMP_GAP = 12, 12, 30   # tag to chips; between chips; between camps
 
 
 def _probe():
@@ -219,14 +270,19 @@ def circle(path, d):
     return out
 
 
+def _rounded(w, h, radius):
+    """A w x h mask of a rounded rectangle, drawn 4x and scaled down."""
+    m = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, w * 4 - 1, h * 4 - 1], radius=radius * 4, fill=255)
+    return m.resize((w, h), Image.LANCZOS)
+
+
 def card_plate(w, h, radius=22):
     """A white rounded card w x h with a soft shadow: (RGBA plate, pad), the
     card's face starting pad px in from the plate's top-left."""
     pad = 26
     out = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
-    m = Image.new("L", (w * 4, h * 4), 0)
-    ImageDraw.Draw(m).rounded_rectangle([0, 0, w * 4 - 1, h * 4 - 1], radius=radius * 4, fill=255)
-    m = m.resize((w, h), Image.LANCZOS)
+    m = _rounded(w, h, radius)
     shadow = Image.new("L", out.size, 0)
     shadow.paste(m, (pad, pad + 6))
     out.putalpha(shadow.filter(ImageFilter.GaussianBlur(8)).point(lambda v: v * 120 // 255))
@@ -346,8 +402,36 @@ def head_row(im, p, x, y, d_av, name_size, meta_size, right, icon_size):
     return g["h"]
 
 
+def _card_head(p, hd, w):
+    """_head for the head row hd of a card w wide, from the card's top-left."""
+    return _head(_probe(), p, hd.x, hd.y, hd.d, hd.name, hd.meta, w - hd.inset, hd.icon)
+
+
+def _draw_head(im, p, hd, w, x0, y0):
+    """head_row for the head row hd of a card w wide whose face starts at (x0, y0)."""
+    return head_row(im, p, x0 + hd.x, y0 + hd.y, hd.d, hd.name, hd.meta, x0 + w - hd.inset, hd.icon)
+
+
+def _avatar_box(hd, x0, y0):
+    """The avatar's box of head row hd on a card whose face starts at (x0, y0)."""
+    return (x0 + hd.x, y0 + hd.y, x0 + hd.x + hd.d, y0 + hd.y + hd.d)
+
+
+def _wrapped(text, fnt, w, error):
+    """text wrapped to w; raises ValueError(error) when a word is wider than w."""
+    d = _probe()
+    lines = wrap(d, text, fnt, w)
+    if any(d.textlength(ln, font=fnt) > w for ln in lines):
+        raise ValueError(error)
+    return lines
+
+
 def _false_lines(who, w):
-    return wrap(_probe(), f"FALSE: {who}", font(BOLD, FALSE_SIZE), w - FALSE_TEXT_X)
+    """"FALSE: <who>" wrapped for a text column w wide. Raises ValueError when
+    a word can't fit."""
+    return _wrapped(f"FALSE: {who}", font(BOLD, FALSE_SIZE), w - FALSE_TEXT_X,
+                    f"'debunked_by' {who!r} has a word too wide for the FALSE line on its card; "
+                    "shorten it (who showed it false, and when).")
 
 
 def _false_h(who, w):
@@ -368,75 +452,151 @@ def false_line(im, x, y, w, who):
     return FALSE_H + FALSE_LH * (len(lines) - 1)
 
 
-def _translated(im, x, y, language):
-    """The muted "Translated from <language>" line, under the text ending at y."""
-    ImageDraw.Draw(im).text((x, y + 6), f"Translated from {language}", font=font(REG, TRANS_SIZE),
-                            fill=MUTED)
+def _trans_lines(language, w):
+    """"Translated from <language>" wrapped to w; [] without a language.
+    Raises ValueError when a word can't fit."""
+    if not language:
+        return []
+    return _wrapped(f"Translated from {language}", font(REG, TRANS_SIZE), w,
+                    f"'translated_from' {language!r} has a word too wide for its card; give the "
+                    "language's name.")
+
+
+def _trans_h(language, w):
+    n = len(_trans_lines(language, w))
+    return TRANS_H + TRANS_LH * (n - 1) if n else 0
+
+
+def _translated(im, x, y, language, w):
+    """The muted "Translated from <language>" line, wrapped to w, under the
+    text ending at y. Draws nothing without a language."""
+    d = ImageDraw.Draw(im)
+    for k, ln in enumerate(_trans_lines(language, w)):
+        d.text((x, y + 6 + TRANS_LH * k), ln, font=font(REG, TRANS_SIZE), fill=MUTED)
+
+
+def _per_lit(make):
+    """draw(lit) -> make(lit), each lit count made once."""
+    made = {}
+
+    def draw(lit):
+        if lit not in made:
+            made[lit] = make(lit)
+        return made[lit]
+    return draw
 
 
 # --- timing and stages -------------------------------------------------------
 
 def social_timing(sh, dur):
     """When each post of social_posts moves, in shot time: [{"rise", "times"}].
-    times: when each of its light words lights (key_times); the words a
-    continued shot left lit (_social_lit) are lit from the start. rise: when
-    its card starts rising in; -1.0, in from the first frame, for the posts a
-    continued shot already showed (_social_shown). Otherwise the first card
-    starts at FIRST_IN, almost in on frame 0; a later rumour starts CUE_LEAD
-    before its cue is said, or without one RISE_T before its first light word,
-    never before 0."""
-    form = sh["social"].get("form")
+    times: when each of its light words lights (key_times of post_light); the
+    words a continued shot left lit (_social_lit) are lit from the start.
+    rise: when its card starts rising in (_rises); ALREADY_IN, in from the
+    first frame, for the posts a continued shot already showed
+    (_social_shown)."""
     lit = sh.get("_social_lit") or []
     shown = sh.get("_social_shown", 0)
-    out = []
-    for k, p in enumerate(social_posts(sh)):
-        lit0 = lit[k] if k < len(lit) else 0
-        times = R.key_times({**sh, "_statement_lit": lit0}, post_light(sh, k), dur)
-        if k < shown:
-            rise = -1.0
-        elif form == "rumours" and k > 0:
-            said = R.phrase_time(sh, p.get("cue") or "", dur, None)
-            first = times[0] if times else 0.0
-            rise = max(said - CUE_LEAD if said is not None else first - RISE_T, 0.0)
-        else:
-            rise = FIRST_IN
-        out.append({"rise": rise, "times": times})
+    times = [R.key_times({**sh, "_statement_lit": lit[k] if k < len(lit) else 0}, post_light(sh, k), dur)
+             for k in range(len(social_posts(sh)))]
+    return [{"rise": ALREADY_IN if k < shown else rise, "times": tm}
+            for k, (rise, tm) in enumerate(zip(_rises(sh, dur, times), times))]
+
+
+def _rises(sh, dur, times):
+    """When each post's card starts rising in, by form, given each post's
+    light times:
+    - the first post, rumour or voice: at FIRST_IN, almost in on frame 0;
+    - a later rumour: CUE_LEAD before its cue is said, or without one (or the
+      cue not found) RISE_T before its first light word; never before 0;
+    - a later voice: VOICE_STEP * (k - 1) after the shot's cue is said (RISE_T
+      before the shared light without it);
+    - comment k: at COMMENT_AT + COMMENT_STEP * k, so the box is never empty;
+    - a camp's chip k: CAMP_STEP * (k + 1) after its group starts (_camp_starts)."""
+    soc = sh["social"]
+    form = soc.get("form")
+    posts = social_posts(sh)
+    if form == "comments":
+        return [COMMENT_AT + COMMENT_STEP * k for k in range(len(posts))]
+    if form == "camps":
+        return [start + CAMP_STEP * (k + 1) for start, n in _camp_starts(sh, dur, times) for k in range(n)]
+    if form == "voices":
+        said = R.phrase_time(sh, soc.get("cue") or "", dur, None)
+        base = said if said is not None else max(_first(times[0] if times else []) - RISE_T, 0.0)
+        return [FIRST_IN] + [base + VOICE_STEP * (k - 1) for k in range(1, len(posts))]
+    out = [FIRST_IN]                                  # a post, rumours
+    for k in range(1, len(posts)):
+        said = R.phrase_time(sh, posts[k].get("cue") or "", dur, None)
+        out.append(max(said - CUE_LEAD if said is not None else _first(times[k]) - RISE_T, 0.0))
     return out
 
 
-def _stages(sh, dur, cards):
-    """The stages of a shot of cards, [(draw, y, boxes)] in social_posts order:
-    draw(lit) -> (plate, pad) draws the card (its face at x = 40) with its
-    first lit words lit, y is its top at rest, and boxes are its avatar and
-    photo in frame coordinates at rest. Each card rises in from its
-    social_timing rise; the grain leaves out the boxes of each card a stage
-    shows, where it shows them (holes)."""
+def _first(times):
+    """When a post's first light word lights (0.0 without one)."""
+    return times[0] if times else 0.0
+
+
+def _camp_starts(sh, dur, times):
+    """[(start, number of posts)] for each camp group, given each post's light
+    times: when its name tag starts rising in. A group starts CUE_LEAD before
+    its cue is said; without one (or the cue not found) the first group starts
+    at FIRST_IN, and a later one RISE_T before its first post's first light
+    word. A later group never starts before 0."""
+    out, n = [], 0
+    for g_i, g in enumerate(_dicts(sh["social"].get("groups"))):
+        k = len(_dicts(g.get("posts")))
+        said = R.phrase_time(sh, g.get("cue") or "", dur, None)
+        if said is not None:
+            start = said - CUE_LEAD
+        elif g_i == 0:
+            start = FIRST_IN
+        else:
+            start = _first(times[n] if n < len(times) else []) - RISE_T
+        out.append((max(start, 0.0) if g_i else start, k))
+        n += k
+    return out
+
+
+# A laid-out piece of a shot: draw(lit) -> (plate, pad) draws it with its first
+# lit light words lit, its face (w x h) at (x, y) at rest; boxes are its avatars
+# and photos in frame coordinates at rest (the grain's holes).
+Part = namedtuple("Part", "draw x y w h boxes")
+
+
+def _timed(parts, timing, lift):
+    """Pieces for _stages: parts in social_posts order, timed by social_timing."""
+    return [(part, tm["rise"], tm["times"], lift) for part, tm in zip(parts, timing)]
+
+
+def _stages(sh, dur, pieces):
+    """The stages of a shot of parts, [(base, layer, start, holes)]. pieces:
+    [(part, rise, times, lift)]: the part rises lift px into place as it fades
+    in, from rise over RISE_T, and its light words light at times. The grain
+    leaves out the boxes of each part a stage shows, where it shows them
+    (holes)."""
     layer = R.text_layer(sh)[0]
-    timing = social_timing(sh, dur)
 
     def placed(t):
-        """(draw, y, boxes, opacity, lit) of each card visible at t."""
+        """(part, y offset, opacity, lit) of each part visible at t."""
         out = []
-        for (draw, y, boxes), tm in zip(cards, timing):
-            q = R.prog(t, tm["rise"], RISE_T)
+        for part, rise, times, lift in pieces:
+            q = R.prog(t, rise, RISE_T)
             if q > 0:
-                dy = round(RISE * (1 - q))
-                out.append((draw, y + dy, [(x0, y0 + dy, x1, y1 + dy) for x0, y0, x1, y1 in boxes],
-                            q, sum(1 for k in tm["times"] if k <= t)))
+                out.append((part, round(lift * (1 - q)), q, sum(1 for k in times if k <= t)))
         return out
 
     def frame(t):
         im = R.canvas(sh)
-        for draw, y, _, q, lit in placed(t):
-            plate, pad = draw(lit)
-            R.lay(im, plate, (40 - pad, y - pad), q)
+        for part, dy, q, lit in placed(t):
+            plate, pad = part.draw(lit)
+            R.lay(im, plate, (part.x - pad, part.y + dy - pad), q)
         return im
 
     def holes(t):
-        return [b for _, _, boxes, _, _ in placed(t) for b in boxes]
+        return [(x0, y0 + dy, x1, y1 + dy) for part, dy, _, _ in placed(t) for x0, y0, x1, y1 in part.boxes]
 
-    events = [k for tm in timing for k in tm["times"]] + [tm["rise"] for tm in timing if tm["rise"] >= 0]
-    windows = [(max(tm["rise"], 0.0), tm["rise"] + RISE_T) for tm in timing]
+    events = [k for _, _, times, _ in pieces for k in times] + [r for _, r, _, _ in pieces if r >= 0]
+    windows = [(max(r, 0.0), r + RISE_T) for _, r, _, _ in pieces]
     return [(partial(frame, t), layer, t, holes(t)) for t in R.sample_times(dur, events, windows)]
 
 
@@ -451,28 +611,28 @@ def post_layout(sh):
     the photo; Instagram: the photo, then the caption after the name in bold.
     The text takes the largest size that fits (with a photo, the largest that
     leaves it POST_PHOTO_H[0] tall). Raises ValueError when none does, or when
-    the name doesn't fit."""
+    the name, translated line or FALSE line doesn't fit."""
     p = social_posts(sh)[0]
     top, bottom = _band(sh)
     d = _probe()
-    ax, ay = POST_PX - 6, 22                  # the avatar, from the card's top-left
+    hd = POST_HEAD
+    max_w = POST_W - 2 * POST_PX
     try:
-        head = _head(d, p, ax, ay, 64, 26, 20, POST_W - POST_PX, 44)
+        head = _card_head(p, hd, POST_W)
+        trans_h = _trans_h(p.get("translated_from"), max_w)
+        tail = (POST_FALSE_AT + _false_h(p.get("debunked_by", ""), max_w) if p.get("kind") == "false"
+                else POST_FOOT)
     except ValueError as e:
         raise ValueError(R.scene_tag(sh) + "social post: " + str(e)) from None
     ig = p["platform"] == "instagram"
     photo = bool(p.get("photo"))
     words = ([p["name"]] if ig else []) + p["text"].split()
-    max_w = POST_W - 2 * POST_PX
-    trans_h = TRANS_H if p.get("translated_from") else 0
-    tail = (POST_FALSE_AT + _false_h(p.get("debunked_by", ""), max_w) if p.get("kind") == "false"
-            else POST_FOOT)
     for size in POST_SIZES_PHOTO if photo else POST_SIZES:
         fr = font(REG, size)
         fb = text_font(BOLD, size, p["name"]) if ig else fr
         lh = round(size * 1.36)
         lines = word_layout(d, words, p.get("light", ""), lambda i: fb if ig and i == 0 else fr, max_w)
-        fixed = ay + head["h"] + 18 + len(lines) * lh + trans_h + tail
+        fixed = hd.y + head["h"] + 18 + len(lines) * lh + trans_h + tail
         photo_h = bottom - top - fixed - 14 if photo else 0
         if _widest(lines) <= max_w and (photo_h >= POST_PHOTO_H[0] if photo else fixed <= bottom - top):
             break
@@ -480,7 +640,7 @@ def post_layout(sh):
         raise ValueError(R.scene_tag(sh) + POST_FIT_ERROR)
     photo_h = min(photo_h, POST_PHOTO_H[1])
     h = fixed + (photo_h + 14 if photo else 0)
-    y = ay + head["h"] + 18
+    y = hd.y + head["h"] + 18
     photo_y = None
     if photo and ig:
         photo_y, y = y, y + photo_h + 14
@@ -490,10 +650,11 @@ def post_layout(sh):
     if photo and not ig:
         photo_y, y = y + 14, y + 14 + photo_h
     y0 = top + (bottom - top - h) // 2
+    ix, iy = 40 + POST_W - hd.inset - hd.icon, y0 + hd.y + (hd.d - hd.icon) // 2
     return {"size": size, "lh": lh, "lines": lines, "height": h, "card": (40, y0, 40 + POST_W, y0 + h),
             "photo_box": (40, y0 + photo_y, 40 + POST_W, y0 + photo_y + photo_h) if photo else None,
-            "photo_h": photo_h, "avatar_box": (40 + ax, y0 + ay, 40 + ax + 64, y0 + ay + 64),
-            "icon_box": (40 + POST_W - POST_PX - 44, y0 + ay + 10, 40 + POST_W - POST_PX, y0 + ay + 54),
+            "photo_h": photo_h, "avatar_box": _avatar_box(hd, 40, y0),
+            "icon_box": (ix, iy, ix + hd.icon, iy + hd.icon),
             "name_x": 40 + head["x"], "name_lines": head["lines"], "head_h": head["h"],
             "photo_y": photo_y, "text_y": text_y, "trans_y": trans_y, "end": y}
 
@@ -502,19 +663,19 @@ def _post_draw(p, L):
     """draw(lit) -> (plate, pad) for the one-post card laid out as L. All but
     the words is drawn once, on the first call."""
     done = []
+    col = POST_W - 2 * POST_PX
 
     def draw(lit):
         if not done:
             plate, pad = card_plate(POST_W, L["height"])
-            head_row(plate, p, pad + POST_PX - 6, pad + 22, 64, 26, 20, pad + POST_W - POST_PX, 44)
+            _draw_head(plate, p, POST_HEAD, POST_W, pad, pad)
             if L["photo_box"]:
                 pic = R.cover_on_keep(p["photo"], p.get("keep"), POST_W, L["photo_h"])
                 plate.alpha_composite(pic.convert("RGBA"), (pad, pad + L["photo_y"]))
-            if p.get("translated_from"):
-                _translated(plate, pad + POST_PX, pad + L["trans_y"], p["translated_from"])
+            _translated(plate, pad + POST_PX, pad + L["trans_y"], p.get("translated_from"), col)
             footer(plate, p["platform"], pad, pad + L["end"] + 10, POST_W)
             if p.get("kind") == "false":
-                false_line(plate, pad + POST_PX, pad + L["end"] + POST_FALSE_AT, POST_W - 2 * POST_PX,
+                false_line(plate, pad + POST_PX, pad + L["end"] + POST_FALSE_AT, col,
                            p.get("debunked_by", ""))
             done.append((plate, pad))
         plate, pad = done[0]
@@ -529,7 +690,9 @@ def render_post(sh, dur):
     frame, and its light words light on the voice."""
     L = post_layout(sh)
     boxes = [L["avatar_box"]] + ([L["photo_box"]] if L["photo_box"] else [])
-    return _stages(sh, dur, [(_post_draw(social_posts(sh)[0], L), L["card"][1], boxes)])
+    x0, y0, x1, y1 = L["card"]
+    part = Part(_post_draw(social_posts(sh)[0], L), x0, y0, x1 - x0, y1 - y0, boxes)
+    return _stages(sh, dur, _timed([part], social_timing(sh, dur), RISE))
 
 
 # --- rumours going round -----------------------------------------------------
@@ -541,42 +704,41 @@ def rumour_card(p, w):
     avatar's box from the card's top-left. Raises ValueError when the name or
     a word doesn't fit."""
     d = _probe()
-    px, size, d_av = 24, 32, 54
-    ax, ay = px - 4, 20
+    hd, px, size = RUMOUR_HEAD, RUMOUR_PX, 32
+    col = w - 2 * px
     f = font(REG, size)
     lh = round(size * 1.34)
-    head = _head(d, p, ax, ay, d_av, 23, 18, w - px, 38)
-    lines = word_layout(d, p["text"].split(), p.get("light", ""), lambda i: f, w - 2 * px)
-    if _widest(lines) > w - 2 * px:
+    head = _card_head(p, hd, w)
+    lines = word_layout(d, p["text"].split(), p.get("light", ""), lambda i: f, col)
+    if _widest(lines) > col:
         raise ValueError(f"{p['name']}'s post has a word too wide for its card; show an excerpt "
                          "(cut words marked …).")
     false = p.get("kind") == "false"
-    text_y = ay + head["h"] + 14
+    text_y = hd.y + head["h"] + 14
     trans_y = text_y + len(lines) * lh
-    end = trans_y + (TRANS_H if p.get("translated_from") else 0)
-    h = end + (12 + _false_h(p.get("debunked_by", ""), w - 2 * px) if false else 10)
+    end = trans_y + _trans_h(p.get("translated_from"), col)
+    h = end + (FALSE_AT + _false_h(p.get("debunked_by", ""), col) if false else 10)
     done = []
 
     def draw(lit):
         if not done:
             plate, pad = card_plate(w, h)
-            head_row(plate, p, pad + ax, pad + ay, d_av, 23, 18, pad + w - px, 38)
-            if p.get("translated_from"):
-                _translated(plate, pad + px, pad + trans_y, p["translated_from"])
+            _draw_head(plate, p, hd, w, pad, pad)
+            _translated(plate, pad + px, pad + trans_y, p.get("translated_from"), col)
             if false:
-                false_line(plate, pad + px, pad + end + 12, w - 2 * px, p.get("debunked_by", ""))
+                false_line(plate, pad + px, pad + end + FALSE_AT, col, p.get("debunked_by", ""))
             done.append((plate, pad))
         plate, pad = done[0]
         plate = plate.copy()
         draw_words(plate, lines, pad + px, pad + text_y, lh, lit)
         return plate, pad
-    return draw, h, [(ax, ay, ax + d_av, ay + d_av)]
+    return draw, h, [_avatar_box(hd, 0, 0)]
 
 
 def rumours_layout(sh):
     """The rumour cards, stacked RUMOUR_GAP apart and centred in the band:
-    [(draw, y, boxes)] with boxes in frame coordinates. Raises ValueError when
-    a card can't be drawn or the stack doesn't fit."""
+    [Part] in social_posts order. Raises ValueError when a card can't be drawn
+    or the stack doesn't fit."""
     top, bottom = _band(sh)
     try:
         cards = [rumour_card(p, RUMOUR_W) for p in social_posts(sh)]
@@ -584,11 +746,12 @@ def rumours_layout(sh):
         raise ValueError(R.scene_tag(sh) + "social rumours: " + str(e)) from None
     total = sum(h for _, h, _ in cards) + RUMOUR_GAP * (len(cards) - 1)
     if total > bottom - top:
-        raise ValueError(R.scene_tag(sh) + RUMOURS_FIT_ERROR)
+        raise ValueError(R.scene_tag(sh) + FIT_ERROR.format("rumours"))
     y = top + (bottom - top - total) // 2
     out = []
     for draw, h, boxes in cards:
-        out.append((draw, y, [(40 + x0, y + y0, 40 + x1, y + y1) for x0, y0, x1, y1 in boxes]))
+        boxes = [(40 + x0, y + y0, 40 + x1, y + y1) for x0, y0, x1, y1 in boxes]
+        out.append(Part(draw, 40, y, RUMOUR_W, h, boxes))
         y += h + RUMOUR_GAP
     return out
 
@@ -597,13 +760,308 @@ def render_rumours(sh, dur):
     """Stages of a rumours shot: the first card is in from the first frame;
     each later one rises as the narration reaches it; each lights its own
     words."""
-    return _stages(sh, dur, rumours_layout(sh))
+    return _stages(sh, dur, _timed(rumours_layout(sh), social_timing(sh, dur), RISE))
+
+
+# --- comments under the news -------------------------------------------------
+
+def _comment_rows(p):
+    """Where a comment's rows sit in its bubble, from the bubble's top-left:
+    dict with name_font, names (name_lines), lines (word_layout, its light
+    marked), text_y, trans_y, false_y (None unless false) and h. Raises
+    ValueError when the name or a word doesn't fit."""
+    d = _probe()
+    col = COMMENT_BUB_W - 2 * COMMENT_IN
+    fn = text_font(BOLD, COMMENT_NAME_SIZE, p["name"])
+    names = name_lines(d, p["name"], fn, col)
+    fc = font(REG, COMMENT_SIZE)
+    lines = word_layout(d, p["text"].split(), p.get("light", ""), lambda i: fc, col)
+    if _widest(lines) > col:
+        raise ValueError(f"{p['name']}'s comment has a word too wide for its bubble; show an excerpt "
+                         "(cut words marked …).")
+    text_y = COMMENT_TOP + COMMENT_NAME_LH * len(names) + 4
+    trans_y = text_y + len(lines) * COMMENT_LH
+    end = trans_y + _trans_h(p.get("translated_from"), col)
+    if p.get("kind") == "false":
+        false_y = end + FALSE_AT
+        h = false_y + _false_h(p.get("debunked_by", ""), col)
+    else:
+        false_y, h = None, end + COMMENT_FOOT
+    return {"name_font": fn, "names": names, "lines": lines, "text_y": text_y, "trans_y": trans_y,
+            "false_y": false_y, "h": h}
+
+
+def comment_plate(p, r, lit):
+    """A comment laid out as r (_comment_rows), its first lit light words lit:
+    (plate, 0). The avatar at the left, then the grey bubble with the name in
+    bold over the text."""
+    col = COMMENT_BUB_W - 2 * COMMENT_IN
+    out = Image.new("RGBA", (COMMENT_BUB_X + COMMENT_BUB_W, r["h"]), (0, 0, 0, 0))
+    R.lay(out, circle(p["avatar"], COMMENT_AV), (0, COMMENT_AV_Y))
+    bub = Image.new("RGBA", (COMMENT_BUB_W, r["h"]), BUBBLE + (255,))
+    bub.putalpha(_rounded(COMMENT_BUB_W, r["h"], 20))
+    d = ImageDraw.Draw(bub)
+    for k, ln in enumerate(r["names"]):
+        d.text((COMMENT_IN, COMMENT_TOP + COMMENT_NAME_LH * k), ln, font=r["name_font"], fill=INK)
+    draw_words(bub, r["lines"], COMMENT_IN, r["text_y"], COMMENT_LH, lit)
+    _translated(bub, COMMENT_IN, r["trans_y"], p.get("translated_from"), col)
+    if r["false_y"] is not None:
+        false_line(bub, COMMENT_IN, r["false_y"], col, p.get("debunked_by", ""))
+    out.alpha_composite(bub, (COMMENT_BUB_X, 0))
+    return out, 0
+
+
+def outlet_plate(o, L):
+    """The outlet's post laid out as L (comments_layout), as a card: the head,
+    its text in bold, the translated and FALSE lines, the photo across the
+    card, and the comments label under a rule. (plate, pad)."""
+    col = OUTLET_W - 2 * OUTLET_PX
+    plate, pad = card_plate(OUTLET_W, L["height"])
+    pic = R.cover_on_keep(o["photo"], o.get("keep"), OUTLET_W, OUTLET_PHOTO_H)
+    plate.alpha_composite(pic.convert("RGBA"), (pad, pad + L["photo_y"]))
+    _draw_head(plate, o, OUTLET_HEAD, OUTLET_W, pad, pad)
+    d = ImageDraw.Draw(plate)
+    f = font(BOLD, OUTLET_SIZE)
+    for k, ln in enumerate(L["text"]):
+        d.text((pad + OUTLET_PX, pad + L["text_y"] + OUTLET_LH * k), ln, font=f, fill=INK)
+    _translated(plate, pad + OUTLET_PX, pad + L["trans_y"], o.get("translated_from"), col)
+    if L["false_y"] is not None:
+        false_line(plate, pad + OUTLET_PX, pad + L["false_y"], col, o.get("debunked_by", ""))
+    y = pad + L["label_y"]
+    d.line([(pad, y), (pad + OUTLET_W, y)], fill=RULE, width=2)
+    d.text((pad + OUTLET_PX, y + 14), L["label"], font=font(BOLD, 18), fill=MUTED)
+    return plate, pad
+
+
+def comments_layout(sh):
+    """The outlet's post with its comments under it, as one card centred in
+    the band: dict with outlet (Part: the card), comments ([Part] in
+    social_posts order, laid over the card), label ("Most relevant comments"
+    on Facebook, "Comments" on Instagram), photo_box, and the card's rows
+    from its top text (lines), text_y, trans_y, false_y, photo_y, label_y and
+    height. Raises ValueError when a name, word or line doesn't fit, or the
+    card is too tall for the band."""
+    o = sh["social"]["outlet_post"]
+    posts = social_posts(sh)
+    top, bottom = _band(sh)
+    col = OUTLET_W - 2 * OUTLET_PX
+    try:
+        head = _card_head(o, OUTLET_HEAD, OUTLET_W)
+        text = _wrapped(o["text"], font(BOLD, OUTLET_SIZE), col,
+                        "the outlet's post has a word too wide for its card; show an excerpt "
+                        "(cut words marked …).")
+        trans_h = _trans_h(o.get("translated_from"), col)
+        false_h = _false_h(o.get("debunked_by", ""), col) if o.get("kind") == "false" else None
+        rows = [_comment_rows(p) for p in posts]
+    except ValueError as e:
+        raise ValueError(R.scene_tag(sh) + "social comments: " + str(e)) from None
+    text_y = OUTLET_HEAD.y + head["h"] + 14
+    trans_y = text_y + len(text) * OUTLET_LH
+    end = trans_y + trans_h
+    false_y = None
+    if false_h is not None:
+        false_y, end = end + FALSE_AT, end + FALSE_AT + false_h
+    photo_y = end + 14
+    label_y = photo_y + OUTLET_PHOTO_H
+    y = label_y + LABEL_H
+    at = []
+    for r in rows:
+        at.append(y)
+        y += r["h"] + COMMENT_GAP
+    h = y + COMMENTS_FOOT
+    if h > bottom - top:
+        raise ValueError(R.scene_tag(sh) + FIT_ERROR.format("comments"))
+    y0 = top + (bottom - top - h) // 2
+    L = {"text": text, "text_y": text_y, "trans_y": trans_y, "false_y": false_y, "photo_y": photo_y,
+         "label_y": label_y, "height": h,
+         "label": "Most relevant comments" if o.get("platform") == "facebook" else "Comments",
+         "photo_box": (40, y0 + photo_y, 40 + OUTLET_W, y0 + photo_y + OUTLET_PHOTO_H)}
+    L["outlet"] = Part(_per_lit(lambda lit: outlet_plate(o, L)), 40, y0, OUTLET_W, h,
+                       [_avatar_box(OUTLET_HEAD, 40, y0), L["photo_box"]])
+    x = 40 + OUTLET_PX
+    L["comments"] = []
+    for p, r, cy in zip(posts, rows, at):
+        av = y0 + cy + COMMENT_AV_Y
+        L["comments"].append(Part(_per_lit(partial(comment_plate, p, r)), x, y0 + cy,
+                                  COMMENT_BUB_X + COMMENT_BUB_W, r["h"],
+                                  [(x, av, x + COMMENT_AV, av + COMMENT_AV)]))
+    return L
+
+
+def render_comments(sh, dur):
+    """Stages of a comments shot: the outlet's post is in from the first
+    frame; its comments rise in under it from COMMENT_AT, so the box is never
+    empty; each lights its own words."""
+    L = comments_layout(sh)
+    pieces = [(L["outlet"], ALREADY_IN, [], 0)]
+    return _stages(sh, dur, pieces + _timed(L["comments"], social_timing(sh, dur), COMMENT_RISE))
+
+
+# --- chips: many voices and two camps ----------------------------------------
+
+def _chip_rows(p, cw, n):
+    """Where a chip's rows sit, from its top-left, for a text column cw wide
+    holding n lines of text: dict with name_font, names (name_lines), text_y,
+    trans_y, false_y (None unless false) and h."""
+    d = _probe()
+    fn = text_font(BOLD, CHIP_NAME_SIZE, p["name"])
+    names = name_lines(d, p["name"], fn, cw - CHIP_ICON_GAP - CHIP_ICON)
+    text_y = CHIP_IN + CHIP_NAME_LH * len(names) + 6
+    trans_y = text_y + n * CHIP_LH
+    end = trans_y + _trans_h(p.get("translated_from"), cw)
+    false_y = end + FALSE_AT if p.get("kind") == "false" else None
+    h = end + CHIP_FOOT if false_y is None else false_y + _false_h(p.get("debunked_by", ""), cw)
+    return {"name_font": fn, "names": names, "text_y": text_y, "trans_y": trans_y, "false_y": false_y,
+            "h": h}
+
+
+def chip_layout(p, light, max_w):
+    """A short post as a chip, its text wrapped to max_w with light marked:
+    (lines, w, h), lines from word_layout. The chip is as wide as its widest
+    row (name and icon, text, translated line, FALSE line, each wrapped to
+    max_w), plus the avatar's column and padding. Raises ValueError when the
+    text needs more than CHIP_MAX_LINES lines, or a name, word or line doesn't
+    fit."""
+    d = _probe()
+    fc = font(REG, CHIP_SIZE)
+    lines = word_layout(d, p["text"].split(), light, lambda i: fc, max_w)
+    if _widest(lines) > max_w:
+        raise ValueError(f"{p['name']}'s post has a word too wide for its chip; show an excerpt "
+                         "(cut words marked …).")
+    if len(lines) > CHIP_MAX_LINES:
+        raise ValueError(f"{p['name']}'s post needs {len(lines)} lines on its chip; at most "
+                         f"{CHIP_MAX_LINES}. Show an excerpt (cut words marked …).")
+    fn = text_font(BOLD, CHIP_NAME_SIZE, p["name"])
+    rows = [_widest(lines)]
+    rows += [d.textlength(ln, font=fn) + CHIP_ICON_GAP + CHIP_ICON
+             for ln in name_lines(d, p["name"], fn, max_w - CHIP_ICON_GAP - CHIP_ICON)]
+    rows += [d.textlength(ln, font=font(REG, TRANS_SIZE))
+             for ln in _trans_lines(p.get("translated_from"), max_w)]
+    if p.get("kind") == "false":
+        rows += [FALSE_TEXT_X + d.textlength(ln, font=font(BOLD, FALSE_SIZE))
+                 for ln in _false_lines(p.get("debunked_by", ""), max_w)]
+    cw = math.ceil(max(rows))
+    return lines, cw + CHIP_TEXT_X + CHIP_RIGHT, _chip_rows(p, cw, len(lines))["h"]
+
+
+def chip_plate(p, lines, w, h, lit):
+    """The chip laid out by chip_layout, its first lit light words lit:
+    (plate, pad). The avatar at the top-left; the name in bold with the
+    platform's icon after it; the text; the translated and FALSE lines."""
+    cw = w - CHIP_TEXT_X - CHIP_RIGHT
+    r = _chip_rows(p, cw, len(lines))
+    plate, pad = card_plate(w, h, radius=CHIP_RADIUS)
+    R.lay(plate, circle(p["avatar"], CHIP_AV), (pad + CHIP_IN, pad + CHIP_IN))
+    x = pad + CHIP_TEXT_X
+    d = ImageDraw.Draw(plate)
+    for k, ln in enumerate(r["names"]):
+        d.text((x, pad + CHIP_IN + CHIP_NAME_LH * k), ln, font=r["name_font"], fill=INK)
+    ix = x + d.textlength(r["names"][-1], font=r["name_font"]) + CHIP_ICON_GAP
+    iy = pad + CHIP_IN - 1 + CHIP_NAME_LH * (len(r["names"]) - 1)     # after the name's last line
+    R.lay(plate, icon(p["platform"], CHIP_ICON), (ix, iy))
+    draw_words(plate, lines, x, pad + r["text_y"], CHIP_LH, lit)
+    _translated(plate, x, pad + r["trans_y"], p.get("translated_from"), cw)
+    if r["false_y"] is not None:
+        false_line(plate, x, pad + r["false_y"], cw, p.get("debunked_by", ""))
+    return plate, pad
+
+
+def _chip_part(p, lines, w, h, x, y):
+    """A chip laid out by chip_layout as a Part at (x, y)."""
+    return Part(_per_lit(partial(chip_plate, p, lines, w, h)), x, y, w, h,
+                [(x + CHIP_IN, y + CHIP_IN, x + CHIP_IN + CHIP_AV, y + CHIP_IN + CHIP_AV)])
+
+
+def voices_layout(sh):
+    """The voices as chips (text up to VOICES_W), stacked CHIP_GAP apart and
+    centred in the band, alternating left and right, each stepping in
+    VOICE_STAGGER px from its side in turn: [Part] in social_posts order.
+    Raises ValueError when a chip can't be drawn or the stack doesn't fit."""
+    top, bottom = _band(sh)
+    posts = social_posts(sh)
+    try:
+        chips = [chip_layout(p, post_light(sh, k), VOICES_W) for k, p in enumerate(posts)]
+    except ValueError as e:
+        raise ValueError(R.scene_tag(sh) + "social voices: " + str(e)) from None
+    total = sum(h for _, _, h in chips) + CHIP_GAP * (len(chips) - 1)
+    if total > bottom - top:
+        raise ValueError(R.scene_tag(sh) + FIT_ERROR.format("voices"))
+    y = top + (bottom - top - total) // 2
+    out = []
+    for k, (p, (lines, w, h)) in enumerate(zip(posts, chips)):
+        x = 40 + VOICE_STAGGER * (k % 3) if k % 2 == 0 else 680 - w - VOICE_STAGGER * ((k + 1) % 3)
+        out.append(_chip_part(p, lines, w, h, x, y))
+        y += h + CHIP_GAP
+    return out
+
+
+def render_voices(sh, dur):
+    """Stages of a voices shot: the first chip is in from the first frame; the
+    rest pop in one after another from the shot's cue; the shared light words
+    light in every chip at once, on the voice."""
+    return _stages(sh, dur, _timed(voices_layout(sh), social_timing(sh, dur), CHIP_RISE))
+
+
+def camps_layout(sh):
+    """The two camps stacked CAMP_GAP apart and centred in the band: each
+    group's name tag (R.name_tag of its label) at x = 40 and its chips (text
+    up to CAMPS_W) under it at x = CAMP_CHIP_X. dict with tags ([Part], one per
+    group) and chips ([Part] in social_posts order). Raises ValueError when a
+    label, name or word doesn't fit, or the groups don't."""
+    top, bottom = _band(sh)
+    groups, k = [], 0
+    try:
+        for g_i, g in enumerate(_dicts(sh["social"].get("groups"))):
+            label = g.get("label")
+            if not isinstance(label, str) or not label.strip():
+                raise ValueError(f"group {g_i + 1} needs a 'label': what that side said, for its name tag.")
+            if 40 + R.name_tag_width(label) > 680:
+                raise ValueError(f"group {g_i + 1}'s label {label!r} is too wide for its name tag; "
+                                 "shorten it.")
+            chips = []
+            for p in _dicts(g.get("posts")):
+                chips.append((p,) + chip_layout(p, post_light(sh, k), CAMPS_W))
+                k += 1
+            groups.append((R.name_tag(label), chips))
+    except ValueError as e:
+        raise ValueError(R.scene_tag(sh) + "social camps: " + str(e)) from None
+    heights = [tag.height + TAG_GAP + sum(c[3] for c in chips) + CAMP_CHIP_GAP * max(len(chips) - 1, 0)
+               for tag, chips in groups]
+    total = sum(heights) + CAMP_GAP * (len(groups) - 1)
+    if total > bottom - top:
+        raise ValueError(R.scene_tag(sh) + FIT_ERROR.format("camps"))
+    y = top + (bottom - top - total) // 2
+    tags, parts = [], []
+    for (tag, chips), gh in zip(groups, heights):
+        tags.append(Part(lambda lit, tag=tag: (tag, 0), 40, y, tag.width, tag.height, []))
+        cy = y + tag.height + TAG_GAP
+        for p, lines, w, h in chips:
+            parts.append(_chip_part(p, lines, w, h, CAMP_CHIP_X, cy))
+            cy += h + CAMP_CHIP_GAP
+        y += gh + CAMP_GAP
+    return {"tags": tags, "chips": parts}
+
+
+def render_camps(sh, dur):
+    """Stages of a camps shot: each group's name tag rises in when the group
+    starts (_camp_starts), its chips CAMP_STEP after each other, and each
+    group lights its own words on the voice."""
+    L = camps_layout(sh)
+    timing = social_timing(sh, dur)
+    shown = sh.get("_social_shown", 0)
+    pieces, n = [], 0
+    for tag, (start, k) in zip(L["tags"], _camp_starts(sh, dur, [tm["times"] for tm in timing])):
+        pieces.append((tag, ALREADY_IN if n < shown else start, [], CHIP_RISE))
+        n += k
+    return _stages(sh, dur, pieces + _timed(L["chips"], timing, CHIP_RISE))
 
 
 # --- dispatch ----------------------------------------------------------------
 
-LAYOUTS = {"post": post_layout, "rumours": rumours_layout}
-RENDERERS = {"post": render_post, "rumours": render_rumours}
+LAYOUTS = {"post": post_layout, "rumours": rumours_layout, "comments": comments_layout,
+           "voices": voices_layout, "camps": camps_layout}
+RENDERERS = {"post": render_post, "rumours": render_rumours, "comments": render_comments,
+             "voices": render_voices, "camps": render_camps}
 
 
 def social_fit(sh):
