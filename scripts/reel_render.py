@@ -1,5 +1,7 @@
 """Shot renderers: each visual type becomes an exact-length 30 fps video file."""
 
+from functools import partial
+
 from reel_common import *  # noqa: F401,F403
 from reel_background import background as story_background
 from reel_pointer import CARD_W, preview_card
@@ -490,7 +492,7 @@ def render_highlight(scene, dur, warnings):
     if not settled:
         windows.append((t_dim, t_dim + HIGHLIGHT_DIM_TIME))
     times = sample_times(dur, [t_dim] + kt, windows)
-    return [(frame(t), layer, t) for t in times]
+    return [(partial(frame, t), layer, t) for t in times]
 
 
 def _norm_word(w):
@@ -511,14 +513,17 @@ def prog(t, start, length):
 def sample_times(dur, events, windows):
     """Sorted unique stage start times for a shot of `dur` seconds: 0.0, each
     event time in [0, dur), and every frame time inside each (start, end)
-    animation window, clipped to [0, dur)."""
+    animation window, clipped to [0, dur). Event times are kept exactly as
+    given: a stage that counts the words due by its start (time <= start)
+    must start on each word's own time, or a word rounded past lights late,
+    and the last one never."""
     import math
     ts = {0.0}
-    ts |= {round(t, 4) for t in events if 0 <= t < dur}
+    ts |= {t for t in events if 0 <= t < dur}
     for a, b in windows:
         k = max(0, math.ceil(a * FPS - 1e-9))
         while k / FPS <= b + 1e-9 and k / FPS < dur:
-            ts.add(round(k / FPS, 4))
+            ts.add(k / FPS)
             k += 1
     return sorted(ts)
 
@@ -605,19 +610,45 @@ def marker_band(im, box, color=YELLOW, ss=4):
     im.paste(Image.new("RGB", (w, h), color), (x0, y0), mask)
 
 
-def cover_on_keep(path, keep, w=W, h=H):
-    """The image cover-cropped to w x h (the full frame by default), centred on
-    its keep box so the relevant part stays in view."""
-    from PIL import Image
-    pic = Image.open(path).convert("RGB")
-    iw, ih = pic.size
+def cover_geometry(iw, ih, keep, w=W, h=H):
+    """How cover_on_keep fits an iw x ih image to w x h: (scale, left, top),
+    the crop's top-left in the scaled image."""
     k = keep or (0, 0, 1, 1)
     s = max(w / iw, h / ih)
     cx = min(max((k[0] + k[2]) / 2 * iw * s, w / 2), iw * s - w / 2)
     cy = min(max((k[1] + k[3]) / 2 * ih * s, h / 2), ih * s - h / 2)
+    return s, round(cx - w / 2), round(cy - h / 2)
+
+
+def cover_on_keep(path, keep, w=W, h=H):
+    """The image cover-cropped to w x h (the full frame by default), centred on
+    its keep box so the relevant part stays in view."""
+    from PIL import Image
+    with Image.open(path) as im:
+        pic = im.convert("RGB")
+    iw, ih = pic.size
+    s, left, top = cover_geometry(iw, ih, keep, w, h)
     pic = pic.resize((max(w, round(iw * s)), max(h, round(ih * s))), Image.LANCZOS)
-    return pic.crop((round(cx - w / 2), round(cy - h / 2),
-                     round(cx - w / 2) + w, round(cy - h / 2) + h))
+    return pic.crop((left, top, left + w, top + h))
+
+
+KEEP_POINT_MARGIN = 8        # a push centre stays this far inside the safe frame
+
+
+def keep_point(path, keep):
+    """Where a full-frame cover crop puts its keep box's centre on screen, as a
+    zero-size keep rect (x, y, x, y) for move_transform. It is held inside the
+    safe frame (x EDGE to W - EDGE, y SAFE_TOP to KEEP_BOTTOM), so a push about
+    it always has its full room; a cover crop never shows past the photo."""
+    from PIL import Image
+    with Image.open(path) as im:
+        iw, ih = im.size
+    k = keep or (0, 0, 1, 1)
+    s, left, top = cover_geometry(iw, ih, k)
+    m = KEEP_POINT_MARGIN
+    x = min(max((k[0] + k[2]) / 2 * iw * s - left, EDGE + m), W - EDGE - m)
+    y = min(max((k[1] + k[3]) / 2 * ih * s - top, SAFE_TOP + m), KEEP_BOTTOM - m)
+    return (x, y, x, y)
 
 
 def scrim(head_end, block_top):
@@ -859,13 +890,14 @@ def quote_layout(scene):
 
 def photo_credit(im, credit, dx=0, dy=0):
     """Draw the photo credit's lines, (text, right x, y) in frame coordinates
-    with im's top-left at (dx, dy): regular 18px, right-aligned, dark stroke."""
+    with im's top-left at (dx, dy): regular 18px, right-aligned, solid dark
+    stroke (on an RGBA layer too)."""
     from PIL import ImageDraw
     f = font(REG, CREDIT_SIZE)
     d = ImageDraw.Draw(im)
     for text, right, y in credit:
         d.text((right - dx - d.textlength(text, font=f), y - dy), text, font=f, fill=SOURCE_TEXT,
-               stroke_width=CREDIT_STROKE, stroke_fill=(0, 0, 0, 220))
+               stroke_width=CREDIT_STROKE, stroke_fill=BLACK)
 
 
 def photo_card(q, box, credit):
@@ -912,12 +944,15 @@ def statement_settled(scene, dur):
 
 def render_quote(scene, dur):
     """Stages of a quote shot: the photo rises in when the speaker is named, a
-    line grows from the name tag to the key sentence, key words light on the voice."""
+    line grows from the name tag to the key sentence, key words light on the
+    voice. Full-bleed, the photo alone is the base, so a push or pan ("move")
+    moves it under text that stays put: the scrim, credit, name tag and panel
+    ride the unmoved layer with the header."""
     from PIL import Image
     q = scene["quote"]
     full = bool(q.get("full_bleed"))
     L = quote_layout(scene)
-    layer, head_y = quote_header(scene)
+    header, head_y = quote_header(scene)
     tm = quote_timing(scene, dur)
     times, t_speaker, t_line, rise_len = tm["times"], tm["speaker"], tm["line"], tm["rise"]
     settled = tm["settled"]                   # the previous shot showed this quote set up
@@ -926,24 +961,35 @@ def render_quote(scene, dur):
     ty = L["tag"][1]
     text_y = L["panel"][1] + QUOTE_PAD
     if full:
-        base = cover_on_keep(q["image"], q.get("keep"))
-        base.paste(Image.new("RGB", (W, H), BLACK), (0, 0),
-                   scrim(max(head_y + 50, content_top(scene)), ty - 34))
-        photo_credit(base, L["credit"])
+        photo = cover_on_keep(q["image"], q.get("keep"))
+        scene["_keep_rect"] = keep_point(q["image"], q.get("keep"))
+        scene["_band_top"] = SAFE_TOP
+        under = Image.new("RGBA", (W, H), BLACK + (0,))
+        under.putalpha(scrim(max(head_y + 50, content_top(scene)), ty - 34))
+        credit = Image.new("RGBA", (W, H), (0, 0, 0, 0))   # its own layer, so its
+        photo_credit(credit, L["credit"])                  # dark outline lies over
+        under.alpha_composite(credit)                      # the scrim, not into it
     else:
         card, cpad = photo_card(q, L["photo"], L["credit"])
 
     def p_of(t, start, length):
         return 1.0 if settled else prog(t, start, length)
 
-    def frame(t):
+    def holes(t):
+        """The inset photo and its name tag where this stage draws them: the
+        grain leaves out the real photo and the tag that crosses its edge."""
         r = p_of(t, t_speaker, rise_len)
-        if full:
-            im = base.copy()
-        else:
-            im = canvas(scene)
-            if r > 0:
-                lay(im, card, (40 - cpad, L["photo"][1] + rise * (1 - r) - cpad), r)
+        if r <= 0:
+            return []
+        dy = rise * (1 - r)
+        px0, py0, px1, py1 = L["photo"]
+        tx, tw, th = L["tag"][0], tag.width, tag.height
+        return [(px0, py0 + dy, px1, py1 + dy), (tx, ty + dy, tx + tw, ty + th + dy)]
+
+    def draw(im, t):
+        r = p_of(t, t_speaker, rise_len)
+        if not full and r > 0:
+            lay(im, card, (40 - cpad, L["photo"][1] + rise * (1 - r) - cpad), r)
         if r > 0:
             lay(im, tag, (L["tag"][0], ty + rise * (1 - r)), r)
         glass(im, L["panel"], GLASS_ALPHA_PHOTO if full else GLASS_ALPHA)
@@ -952,9 +998,20 @@ def render_quote(scene, dur):
         grow_line(im, QUOTE_LINE_X, L["line_from"], key_y, p_of(t, t_line, QUOTE_LINE_TIME))
         return im
 
+    def inset_frame(t):
+        return draw(canvas(scene), t)
+
+    def text_over_photo(t):
+        im = draw(under.copy(), t)
+        im.alpha_composite(header)
+        return im
+
     events = list(times) + [t_speaker, t_line]
     windows = [] if settled else [(t_speaker, t_speaker + rise_len), (t_line, t_line + QUOTE_LINE_TIME)]
-    return [(frame(t), layer, t) for t in sample_times(dur, events, windows)]
+    times_shown = sample_times(dur, events, windows)
+    if full:
+        return [(photo, partial(text_over_photo, t), t) for t in times_shown]
+    return [(partial(inset_frame, t), header, t, holes(t)) for t in times_shown]
 
 
 # --- claim vs denial ----------------------------------------------------------
@@ -1079,7 +1136,9 @@ def render_versus(scene, dur):
         return im
 
     windows = [(t_den, t_den + VERSUS_RISE), (t_x, t_x + VERSUS_X_STAMP)]
-    return [(frame(t), layer, t) for t in sample_times(dur, list(kt) + [t_den, t_x], windows)]
+    holes = [box]                      # a real screenshot: the grain leaves it out
+    return [(partial(frame, t), layer, t, holes)
+            for t in sample_times(dur, list(kt) + [t_den, t_x], windows)]
 
 
 def versus_timing(scene, dur):
@@ -1442,7 +1501,7 @@ def render_diagram(scene, dur):
         out = [(frame(c, False), layer, t) for c, t in first] + [(frame(len(nodes), True), layer, t_cross)]
         if deny:        # the callout follows the X, sliding in
             t_c, t_in = callout_window(t_cross)
-            out += [(frame(len(nodes), True, prog(t, t_c, DENY_CALLOUT_SLIDE)), layer, t)
+            out += [(partial(frame, len(nodes), True, prog(t, t_c, DENY_CALLOUT_SLIDE)), layer, t)
                     for t in sample_times(dur, [t_in], [(t_c, t_in)]) if t > t_cross]
         return out
     count = int(stage)
@@ -1631,7 +1690,7 @@ def pointer_height(scene, compact):
     p = scene.get("pointer")
     h = 0
     if p:
-        h += preview_card(p, compact).height + POINTER_READ_GAP + read_line(d, p["outlet"])[3]
+        h += preview_card(p, compact)[0].height + POINTER_READ_GAP + read_line(d, p["outlet"])[3]
     if scene.get("disclosure"):
         h += DISCLOSURE_GAP + 24 * len(wrap(d, scene["disclosure"],
                                             text_font(REG, 17, scene["disclosure"]), 640))
@@ -1641,16 +1700,20 @@ def pointer_height(scene, compact):
 def draw_pointer(im, d, scene, y, compact):
     """The pointer to the full story (a link preview the build draws; see
     reel_pointer.py), its "READ THE FULL STORY" line and the disclosure line
-    under it, from y down. Returns the y below them. compact: the form for
-    the end card with summary panels (photo on the left)."""
+    under it, from y down. Returns the y below them and the boxes on im where
+    the article's photo sits (none without one), for the grain to leave out.
+    compact: the form for the end card with summary panels (photo on the left)."""
     p = scene.get("pointer")
+    holes = []
     if p:
-        card = preview_card(p, compact)
+        card, photo = preview_card(p, compact)
         x0 = (W - CARD_W) // 2
         if im.mode == "RGBA":
             im.alpha_composite(card, dest=(x0, y))
         else:
             im.paste(card, (x0, y), card)
+        if photo:
+            holes.append((x0 + photo[0], y + photo[1], x0 + photo[2], y + photo[3]))
         y += card.height + POINTER_READ_GAP
         f, lines, lh, read_h = read_line(d, p["outlet"])
         for k, ln in enumerate(lines):
@@ -1664,7 +1727,7 @@ def draw_pointer(im, d, scene, y, compact):
             d.text((40, yy), line, font=f, fill=SOURCE_TEXT)
             yy += 24
         y = yy
-    return y
+    return y, holes
 
 
 def render_end_card(scene, warnings):
@@ -1675,13 +1738,13 @@ def render_end_card(scene, warnings):
     d = ImageDraw.Draw(im)
     y = draw_headline(d, SAFE_TOP, scene.get("headline", "CHECK BEFORE YOU SHARE"),
                       scene.get("yellow_words"), size=HEADLINE_SIZE)
-    y = draw_pointer(im, d, scene, y + END_POINTER_TOP_GAP, compact=False)
+    y, holes = draw_pointer(im, d, scene, y + END_POINTER_TOP_GAP, compact=False)
     if y > KEEP_BOTTOM:
         raise RuntimeError(f"beat {scene.get('id')}: the end card runs to y={y}, into the bottom "
                            f"safe area (below {KEEP_BOTTOM}). Shorten the closing line or the "
                            "disclosure line; the pointer's title is the article's headline and "
                            "is never shortened.")
-    return [(im, None, 0.0)]
+    return [(im, None, 0.0, holes)]
 
 
 def captioned(sh):
@@ -1824,7 +1887,7 @@ def render_summary(scene, dur, warnings):
     gap, margin, pad = 12, 40, 14
     row_h = end_summary_layout(scene, top)
     panels_bottom = top + len(rows) * row_h + gap * (len(rows) - 1)
-    draw_pointer(base, d, scene, panels_bottom + 24, compact=True)
+    _, holes = draw_pointer(base, d, scene, panels_bottom + 24, compact=True)
     boxes = []
     for r, row in enumerate(rows):
         ry = top + r * (row_h + gap)
@@ -2055,9 +2118,9 @@ def render_summary(scene, dur, warnings):
     # previous shot ended with already shown.
     shown = min(int(scene.get("_summary_shown", 0)), stages_all)
     if shown:
-        return [(stages[shown][0], None, 0.0)] + \
+        grow = [(stages[shown][0], None, 0.0)] + \
                [(stages[k][0], None, step * (k - shown)) for k in range(shown + 1, stages_all + 1)]
-    return grow
+    return [st + (holes,) for st in grow]
 
 
 def summary_stagger(scene, dur):
@@ -2318,15 +2381,34 @@ def move_transform(move, t, dur, keep_rect=None, band_top=SAFE_TOP):
     return (INSET_START + (1 - INSET_START) * e) * creep, W / 2, H / 2, 0.0
 
 
-def stages_to_video(stages, dur, work, name, creep="in", grain=False, move=None,
-                    keep_rect=None, band_top=SAFE_TOP, run_off=0, run_frames=None, hold=False,
-                    bg=None, bg_start=0.0):
-    """Render a shot frame by frame and pipe it to ffmpeg (exact frame count).
+def resolve(x):
+    """A stage's base or layer, drawn now if the renderer deferred it (a
+    function of no arguments): a shot with a frame per animation step then
+    holds one of them in memory at a time, not all of them."""
+    return x() if callable(x) else x
 
-    stages: [(base, overlay_or_None, start_seconds), ...]. The base layer
-    creeps (sub-pixel, so no jitter); the overlay (tags, headlines, source
-    label) is composited on top unmoved. creep: "in" = push in to 102% over
-    the shot; "up" = drift up CREEP_UP_PX per second; "none" = static.
+
+def stage_at(stages, k, t):
+    """The index of the stage in effect at shot time t, stepping on from k."""
+    while k + 1 < len(stages) and t >= stages[k + 1][2]:
+        k += 1
+    return k
+
+
+def shot_frames(stages, dur, creep="in", grain=False, move=None,
+                keep_rect=None, band_top=SAFE_TOP, run_off=0, run_frames=None, hold=False,
+                bg=None, bg_start=0.0):
+    """A shot's frames, in order, as RGB images (exact frame count).
+
+    stages: [(base, overlay_or_None, start_seconds[, holes]), ...]; a base or
+    overlay may be a function that draws it (see resolve), called once, when
+    its stage comes up. The base layer creeps (sub-pixel, so no jitter); the
+    overlay (tags, headlines, source label) is composited on top unmoved.
+    holes: boxes (x0, y0, x1, y1) on the base layer, where that stage shows a
+    real photo (and what sits across its edge) that the grain leaves out; they
+    creep or move with the base.
+    creep: "in" = push in to 102% over the shot; "up" = drift up CREEP_UP_PX
+    per second; "none" = static.
     grain: faint animated grain, for flat graphic backgrounds only.
     run_off, run_frames: this shot is one of a run of shots that continue the
     same visual (see reel_continuity): it starts run_off frames into a run of
@@ -2340,53 +2422,67 @@ def stages_to_video(stages, dur, work, name, creep="in", grain=False, move=None,
     total = frames_for(dur)
     run_total = run_frames or total
     run_dur = run_total / FPS
-    out = os.path.join(work, f"{name}.mp4")
     fill = BG + (0,) if bg is not None else BG
-    if bg is not None:
-        stages = [(b if b.mode == "RGBA" else b.convert("RGBA"), lay, s) for b, lay, s in stages]
     noise = [Image.effect_noise((W // 2, H // 2), 40).resize((W, H)).convert("RGB")
              for _ in range(GRAIN_FRAMES)] if grain else []
-    p = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                          "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                          "-frames:v", str(total), "-c:v", "libx264", "-pix_fmt", "yuv420p", out],
-                         stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-    k = 0
+    k, drawn = 0, None
     for f in range(total):
-        t = f / FPS
-        while k + 1 < len(stages) and t >= stages[k + 1][2]:
-            k += 1
-        base, layer, _ = stages[k]
+        k = stage_at(stages, k, f / FPS)
+        if drawn is None or drawn[0] != k:
+            base, layer = resolve(stages[k][0]), resolve(stages[k][1])
+            if bg is not None and base.mode != "RGBA":
+                base = base.convert("RGBA")
+            drawn = (k, base, layer, stages[k][3] if len(stages[k]) > 3 else ())
+        _, base, layer, holes = drawn
         g = 0 if hold else f       # a hold freezes the run's frame for the whole shot
         frac = (run_off + g) / max(run_total - 1, 1)
         t_run = (run_off + g) / FPS
+        # The inverse affine map (a, 0, c, 0, e, f0): a frame pixel (X, Y)
+        # shows the base's pixel (a X + c, e Y + f0).
         if move:
             sc, cx, cy, sx = move_transform(move, t_run, run_dur, keep_rect, band_top)
-            # Inverse map of: scale by sc about (cx, cy), then shift right by sx.
+            # Scale by sc about (cx, cy), then shift right by sx.
             a = 1 / sc
-            img = base.transform((W, H), Image.AFFINE,
-                                 (a, 0, cx - (cx + sx) * a, 0, a, cy - cy * a),
-                                 resample=Image.BICUBIC, fillcolor=fill)
+            aff = (a, 0, cx - (cx + sx) * a, 0, a, cy - cy * a)
         elif creep == "in":
-            # Inverse affine map: scale about the frame centre.
-            a = 1 / (1 + CREEP_SCALE * frac)
-            img = base.transform((W, H), Image.AFFINE,
-                                 (a, 0, W / 2 * (1 - a), 0, a, H / 2 * (1 - a)),
-                                 resample=Image.BICUBIC)
+            a = 1 / (1 + CREEP_SCALE * frac)       # scale about the frame centre
+            aff = (a, 0, W / 2 * (1 - a), 0, a, H / 2 * (1 - a))
         elif creep == "up":
             # Drift up, zoomed just enough that the drift never exposes a
             # blank strip at the bottom.
             a = 1 / (1 + CREEP_UP_PX * run_dur / H)
-            img = base.transform((W, H), Image.AFFINE,
-                                 (a, 0, W / 2 * (1 - a), 0, a, CREEP_UP_PX * t_run * a),
-                                 resample=Image.BICUBIC)
+            aff = (a, 0, W / 2 * (1 - a), 0, a, CREEP_UP_PX * t_run * a)
         else:
-            img = base
+            aff = None
+        img = base if aff is None else base.transform(
+            (W, H), Image.AFFINE, aff, resample=Image.BICUBIC,
+            **({"fillcolor": fill} if move else {}))
         if bg is not None:
             img = compose(bg.frame(bg_start + f / FPS), img)
         if noise:
-            img = Image.blend(img, noise[(run_off + f) % len(noise)], GRAIN_ALPHA)
+            grained = Image.blend(img, noise[(run_off + f) % len(noise)], GRAIN_ALPHA)
+            a, c, e, f0 = (1, 0, 1, 0) if aff is None else (aff[0], aff[2], aff[4], aff[5])
+            for x0, y0, x1, y1 in holes:      # where the base's box shows now
+                hole = (max(0, round((x0 - c) / a)), max(0, round((y0 - f0) / e)),
+                        min(W, round((x1 - c) / a)), min(H, round((y1 - f0) / e)))
+                if hole[2] > hole[0] and hole[3] > hole[1]:
+                    grained.paste(img.crop(hole), hole[:2])
+            img = grained
         if layer is not None:
             img = compose(img, layer)
+        yield img
+
+
+def stages_to_video(stages, dur, work, name, **kw):
+    """Render a shot frame by frame (shot_frames, which takes the same
+    keywords) and pipe it to ffmpeg (exact frame count)."""
+    total = frames_for(dur)
+    out = os.path.join(work, f"{name}.mp4")
+    p = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                          "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                          "-frames:v", str(total), "-c:v", "libx264", "-pix_fmt", "yuv420p", out],
+                         stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    for img in shot_frames(stages, dur, **kw):
         try:
             p.stdin.write(img.tobytes())
         except BrokenPipeError:
@@ -2427,16 +2523,16 @@ def stages_over_clip(stages, clip, clip_start, dur, work, name):
                             "-frames:v", str(total), "-c:v", "libx264", "-pix_fmt", "yuv420p", out],
                            stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     blue = Image.new("RGB", (W, H), BG)
-    size, last, k = W * H * 3, None, 0
+    size, last, k, drawn = W * H * 3, None, 0, None
     for f in range(total):
         raw = dec.stdout.read(size)
         if len(raw) == size:
             last = Image.frombytes("RGB", (W, H), raw)
         img = Image.blend(last if last is not None else blue, blue, MOTION_TINT)
-        t = f / FPS
-        while k + 1 < len(stages) and t >= stages[k + 1][2]:
-            k += 1
-        overlay, layer = stages[k][0], stages[k][1]
+        k = stage_at(stages, k, f / FPS)
+        if drawn is None or drawn[0] != k:
+            drawn = (k, resolve(stages[k][0]), resolve(stages[k][1]))
+        _, overlay, layer = drawn
         if overlay.mode == "RGBA":
             img = compose(img, overlay)
         if layer is not None:
@@ -2534,13 +2630,17 @@ def render_shot(sh, dur, work, name, warnings):
     else:
         stages = render_plain(sh)
     # Every shot creeps unless the manifest says otherwise.
-    # Grain only on flat graphics, never on real images.
-    # A shot that continues the previous one's image does not rerun its move:
+    # Grain only on flat graphics: a full-frame photo gets none, and the grain
+    # leaves out the holes a stage gives (an inset quote's photo and name tag,
+    # a versus claim, the photo in the end card's link preview).
+    # A still image or a full-bleed quote's photo may move ("move"). A shot
+    # that continues the previous one's photo does not rerun its move:
     # "_run_move" (set by the planner) is the move of the first shot of the run.
-    move = sh.get("_run_move", sh.get("move")) if sh.get("image") else None
+    photo = sh.get("image") or (sh.get("quote") or {}).get("full_bleed")
+    move = sh.get("_run_move", sh.get("move")) if photo else None
     bg = story_background(sh["_background"]) if sh.get("_background") else None
     return stages_to_video(stages, dur, work, name, creep=sh.get("_run_creep", sh.get("creep", "in")),
-                           grain=not (sh.get("image") or (sh.get("quote") or {}).get("full_bleed")), move=move,
+                           grain=not photo, move=move,
                            keep_rect=sh.get("_keep_rect"), band_top=sh.get("_band_top", SAFE_TOP),
                            run_off=sh.get("_run_off", 0), run_frames=sh.get("_run_frames"),
                            hold=bool(sh.get("_run_hold")), bg=bg, bg_start=sh.get("_reel_start", 0.0))

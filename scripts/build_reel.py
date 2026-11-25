@@ -86,7 +86,8 @@ Manifest (see examples/sample-manifest.json):
                                    // wins over filling. Hook stills always
                                    // fill; false is rejected on the hook
     "move": "push",                // optional, on a still image: push | pan |
-                                   // inset (required on hook stills)
+                                   // inset (required on hook stills); push |
+                                   // pan on a full-bleed quote's photo
     "clip_end": 2.4,               // optional: stop the clip here and hold
                                    // (an AI animation's usable_end)
     "clip": "lutfi_post.mp4", "clip_start": 0.0,   // real footage, someone's
@@ -143,8 +144,9 @@ Scene types:
   who said it ("image", credited by "image_source", cropped on "keep"): the
   photo as a card with "speaker"'s name tag, then "body" and the "key_sentence"
   on a panel; the key sentence is lit word by word on its spoken time.
-  "full_bleed" fills the frame with the photo (required when the quote opens
-  the reel). At most 2 per reel.
+  "full_bleed" fills the frame with the photo; the shot's "move" (push or pan)
+  then moves the photo while the text stays put. Both are required when the
+  quote opens the reel. At most 2 per reel.
 - versus: {"claim": {"image", "keep", "source", "flagged"}, "denial": {"outlet",
   "date", "key_sentence", "speaker"}}. Material "real". A claim and its denial:
   the claim post whole on top ("source" is its line; "flagged" adds the
@@ -208,7 +210,8 @@ wins):
 - Motion: the disinformation tag, headlines over photos, source labels and caption
   words never move (a caption word changes colour, never place). Each shot's base layer creeps (push in to 102%, or "creep": "up"
   drifts 5px/s; "creep": "none" holds); flat graphics get faint animated
-  grain. Shots that continue the previous shot's visual (same clip, still with the
+  grain; an inset quote's photo and name tag, a versus claim and the photo in
+  the end card's link preview are left out. Shots that continue the previous shot's visual (same clip, still with the
   same layout, quote, summary, or a timeline or diagram whose list starts with the
   earlier items) carry on instead of restarting at the cut: the creep and "move" run
   once over the whole run, a clip without its own clip_start (and diagram.motion_clip
@@ -219,8 +222,9 @@ wins):
   sentence of a quote, highlight or versus is timed from the beat's measured word
   times when it is in the narration. On top of that: the statement-shot word sweep,
   the versus X and the diagram reveal and X. Real clips get no added zoom; AI clips keep
-  their own motion. "move" adds a push, pan or inset to a still image (the
-  hook needs a clip or a moving image). Shots that would show plain blue
+  their own motion. "move" adds a push, pan or inset to a still image, or a
+  push or pan to a full-bleed quote's photo (the hook needs a clip or a moving
+  image). Shots that would show plain blue
   (inset quotes, claim vs denial, stats without a motion clip, the timeline,
   the end card, the space around an inset) are drawn over the manifest's
   "background", which moves on reel time and carries on across cuts; without

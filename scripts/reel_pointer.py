@@ -195,8 +195,10 @@ def _rounded(card, radius):
 
 
 def preview_card(p, compact):
-    """The pointer's link preview as an RGBA image CARD_W wide (transparent
-    outside its rounded corners). p: the manifest's pointer ("outlet",
+    """The pointer's link preview: (card, photo_box). card is an RGBA image
+    CARD_W wide (transparent outside its rounded corners); photo_box is where
+    the article's photo sits on it, (x0, y0, x1, y1), or None when the card
+    has the outlet's tile instead. p: the manifest's pointer ("outlet",
     "title", "url", "date", optional "photo", "keep" and "outlet_color"). compact: the form
     for the end card with summary panels. Raises RuntimeError when text
     can't be placed without clipping."""
@@ -227,7 +229,7 @@ def _full_card(p):
     y = _draw_lines(cd, pad_x, y, dom[1], dom[0], dom[2], MUTED_INK) + 8
     y = _draw_lines(cd, pad_x, y, title[1], title[0], title[2], TITLE_INK) + 10
     _draw_lines(cd, pad_x, y, meta[1], meta[0], meta[2], MUTED_INK)
-    return _rounded(card, FULL_RADIUS)
+    return _rounded(card, FULL_RADIUS), (0, 0, CARD_W, top_h) if img else None
 
 
 def _compact_card(p):
@@ -269,4 +271,4 @@ def _compact_card(p):
     y = _draw_lines(cd, col_x, y, dom[1], dom[0], dom[2], MUTED_INK) + 5
     y = _draw_lines(cd, col_x, y, title[1], title[0], title[2], TITLE_INK) + 6
     _draw_lines(cd, col_x, y, meta[1], meta[0], meta[2], MUTED_INK)
-    return _rounded(card, COMPACT_RADIUS)
+    return _rounded(card, COMPACT_RADIUS), (0, 0, slot_w, h) if img else None

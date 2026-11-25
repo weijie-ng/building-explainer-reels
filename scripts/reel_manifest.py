@@ -60,6 +60,24 @@ def image_problem(path):
     return None
 
 
+def keep_error(k, name, of="image"):
+    """None, or why `k` isn't a keep box: [x0, y0, x1, y1] as fractions of the
+    image with x0 < x1 and y0 < y1. `name` says which keep ("quote 'keep'")."""
+    if isinstance(k, list) and len(k) == 4 and all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1 for v in k) \
+            and k[0] < k[2] and k[1] < k[3]:
+        return None
+    return (f"{name} must be [x0, y0, x1, y1] as fractions of the {of} with x0 < x1 and "
+            f"y0 < y1, got {k!r}.")
+
+
+def versus_claim(s):
+    """A shot's versus claim (a dict), or None when it has no well-formed one."""
+    v = s.get("versus")
+    c = v.get("claim") if isinstance(v, dict) else None
+    return c if isinstance(c, dict) else None
+
+
 def highlight_problems(s):
     """Why a still's 'highlight' can't be drawn, as messages (validate adds the scene)."""
     hl = s["highlight"]
@@ -78,7 +96,7 @@ def highlight_problems(s):
         return problems + ["highlight needs 'boxes': a list of [x0, y0, x1, y1] fractions of the "
                            "image with x0 < x1 and y0 < y1, one per line of the sentence."]
     k = s.get("keep")
-    if isinstance(k, list) and len(k) == 4 and any(
+    if "keep" in s and not keep_error(k, "keep") and any(
             b[0] < k[0] or b[1] < k[1] or b[2] > k[2] or b[3] > k[3] for b in boxes):
         problems.append("every highlight box sits inside 'keep'; widen 'keep' or tighten the boxes.")
     if os.path.exists(s["image"]) and not image_problem(s["image"]):
@@ -139,15 +157,16 @@ def quote_problems(s, in_hook):
     if s.get("material") != "recreated":
         problems.append("a quote is drawn from an article and its photo is credited; set material "
                         "to \"recreated\".")
-    if "keep" in q:
-        k = q["keep"]
-        if not (isinstance(k, list) and len(k) == 4 and all(0 <= v <= 1 for v in k)
-                and k[0] < k[2] and k[1] < k[3]):
-            problems.append("quote 'keep' must be [x0, y0, x1, y1] as fractions of the image "
-                            f"with x0 < x1 and y0 < y1, got {k!r}.")
+    if "keep" in q and keep_error(q["keep"], "quote 'keep'"):
+        problems.append(keep_error(q["keep"], "quote 'keep'"))
     if in_hook and not q.get("full_bleed"):
         problems.append("only a full-bleed quote may open the reel; add \"full_bleed\": true to "
                         "the quote, or open on something that fills the frame.")
+    if "move" in q:
+        problems.append("'move' goes on the shot, next to \"quote\", not inside it.")
+    elif in_hook and q.get("full_bleed") and not s.get("move"):
+        problems.append("a full-bleed quote that opens the reel is a still photo: give the shot a "
+                        "'move' (push or pan) so the photo moves under its text, or open on a clip.")
     others = [k for k in OTHER_VISUALS if s.get(k)]
     if others:
         problems.append(f"a shot has one visual: quote can't share a shot with {', '.join(others)}.")
@@ -176,12 +195,8 @@ def versus_problems(s, in_hook):
     missing = [k for k in VERSUS_DENIAL_REQUIRED if not d.get(k)]
     if missing:
         problems.append(f"versus denial needs {', '.join(missing)}.")
-    if "keep" in c:
-        k = c["keep"]
-        if not (isinstance(k, list) and len(k) == 4 and all(0 <= x <= 1 for x in k)
-                and k[0] < k[2] and k[1] < k[3]):
-            problems.append("versus claim 'keep' must be [x0, y0, x1, y1] as fractions of the "
-                            f"image with x0 < x1 and y0 < y1, got {k!r}.")
+    if "keep" in c and keep_error(c["keep"], "versus claim 'keep'"):
+        problems.append(keep_error(c["keep"], "versus claim 'keep'"))
     if s.get("material") != "real":
         problems.append("the claim is a real post; set material to \"real\".")
     if in_hook:
@@ -227,12 +242,8 @@ def pointer_problems(p):
     url = p.get("url")
     if isinstance(url, str) and url.strip() and not re.match(r"^https?://[^/\s]+", url):
         errors.append(f"pointer 'url' must be the article's full http(s) address, got {p['url']!r}.")
-    if "keep" in p:
-        k = p["keep"]
-        if not (isinstance(k, list) and len(k) == 4 and all(0 <= v <= 1 for v in k)
-                and k[0] < k[2] and k[1] < k[3]):
-            errors.append(f"pointer 'keep' must be [x0, y0, x1, y1] as fractions of the photo "
-                          f"with x0 < x1 and y0 < y1, got {k!r}.")
+    if "keep" in p and keep_error(p["keep"], "pointer 'keep'", of="photo"):
+        errors.append(keep_error(p["keep"], "pointer 'keep'", of="photo"))
     if "outlet_color" in p:
         from reel_pointer import outlet_color_problem
         problem = outlet_color_problem(p["outlet_color"])
@@ -258,6 +269,12 @@ def pointer_problems(p):
 
 
 MOVES = ("push", "pan", "inset")
+QUOTE_MOVES = ("push", "pan")     # a full-bleed quote's photo: an inset would show the blue
+
+
+def full_bleed_quote(s):
+    q = s.get("quote")
+    return isinstance(q, dict) and bool(q.get("full_bleed"))
 SAVE_PROMPT = re.compile(r"\b(save (this|it|for later)|screenshot|bookmark|share this|"
                          r"keep this|pin this)\b", re.I)
 STOP = {"that", "this", "with", "from", "what", "where", "when", "which", "there", "their",
@@ -553,9 +570,7 @@ def validate(scenes, args, man=None):
                 errors.append(f"scene {sid}: {key} file not found: {s[key]}")
         for path in (s.get("image"),
                      (s.get("quote") or {}).get("image") if isinstance(s.get("quote"), dict) else None,
-                     ((s.get("versus") or {}).get("claim") or {}).get("image")
-                     if isinstance(s.get("versus"), dict) and isinstance(s["versus"].get("claim"), dict)
-                     else None):
+                     (versus_claim(s) or {}).get("image")):
             if path and os.path.exists(path):
                 problem = image_problem(path)
                 if problem:
@@ -599,12 +614,9 @@ def validate(scenes, args, man=None):
                 errors.append(f"scene {sid}: diagram motion_clip has no readable video: {mc}")
         if s.get("pointer") is not None:
             errors += [f"scene {sid}: {e}" for e in pointer_problems(s["pointer"])]
-        if "keep" in s:
-            k = s["keep"]
-            if not (isinstance(k, list) and len(k) == 4 and all(0 <= v <= 1 for v in k)
-                    and k[0] < k[2] and k[1] < k[3]):
-                errors.append(f"scene {sid}: 'keep' must be [x0, y0, x1, y1] as fractions "
-                              f"of the image with x0 < x1 and y0 < y1, got {k!r}.")
+        bad_keep = keep_error(s["keep"], "'keep'") if "keep" in s else None
+        if bad_keep:
+            errors.append(f"scene {sid}: {bad_keep}")
         if "highlight" in s:
             errors += [f"scene {sid}: {e}" for e in highlight_problems(s)]
         if s.get("material") == "real" and (s.get("image") or s.get("clip")) \
@@ -622,14 +634,15 @@ def validate(scenes, args, man=None):
         if s.get("disinformation") and ((i == 0 and j == 0) or s.get("end_card")):
             errors.append(f"scene {sid}: disinformation material may not open the reel "
                           "or appear on the end card.")
-        if "move" in s and (s["move"] not in MOVES or not s.get("image")):
-            errors.append(f"scene {sid}: 'move' must be one of {', '.join(MOVES)}, on a still "
-                          f"image shot, got {s['move']!r}.")
+        if "move" in s and s["move"] not in (MOVES if s.get("image") else
+                                             QUOTE_MOVES if full_bleed_quote(s) else ()):
+            errors.append(f"scene {sid}: 'move' must be one of {', '.join(MOVES)} on a still "
+                          f"image shot, or push or pan on a full-bleed quote, got {s['move']!r}.")
         if i in hook and s.get("full_bleed") is False:
             errors.append(f"scene {sid}: the hook fills the frame; \"full_bleed\": false is not "
                           "allowed on a hook shot. Tighten the keep box to the subject, pick a "
                           "photo that fits 9:16, or use a clip.")
-        if i in hook and s.get("image") and not s.get("clip"):
+        if i in hook and (s.get("image") or full_bleed_quote(s)) and not s.get("clip"):
             warnings.append(f"scene {sid}: the hook is a still image. Footage or a Muse video "
                             "holds the first second far better; log in facts.md why no clip "
                             "works if you keep the still.")
@@ -724,14 +737,13 @@ def validate(scenes, args, man=None):
     # A claim shown as disinformation in one shot is the same false material in
     # a claim vs denial: it carries its tag there too.
     for i, j, scene, s in units:
-        claim = (s.get("versus") or {}).get("claim") if isinstance(s.get("versus"), dict) else None
-        if isinstance(claim, dict) and claim.get("image") and not claim.get("flagged") \
+        claim = versus_claim(s)
+        if claim and claim.get("image") and not claim.get("flagged") \
                 and same_file(claim["image"]) in false_files:
             errors.append(f"scene {scene.get('id', f'#{i}')}: the claim image {claim['image']} is shown "
                           "as disinformation elsewhere in this reel; flag it: versus.claim.flagged.")
-    false_files |= {same_file(s["versus"]["claim"]["image"]) for _, _, _, s in units
-                    if isinstance(s.get("versus"), dict) and isinstance(s["versus"].get("claim"), dict)
-                    and s["versus"]["claim"].get("flagged") and s["versus"]["claim"].get("image")}
+    false_files |= {same_file(c["image"]) for c in (versus_claim(s) for _, _, _, s in units)
+                    if c and c.get("flagged") and c.get("image")}
     seen = []
     for i, j, scene, s in units:
         if isinstance(s.get("versus"), dict):
@@ -825,7 +837,7 @@ def load_manifest(path):
         for key in ("image", "clip", "audio"):
             resolve(s, key)
         resolve(s.get("quote"), "image")
-        resolve((s.get("versus") or {}).get("claim"), "image")
+        resolve(versus_claim(s), "image")
         resolve(s.get("pointer"), "photo")
         resolve(s.get("diagram"), "motion_clip")
     return man

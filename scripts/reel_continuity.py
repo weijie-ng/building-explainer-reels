@@ -20,7 +20,10 @@ follower. What continues:
 - quote: same outlet, headline, key sentence, image and full_bleed: starts with
   the words that were lit at the end of the predecessor (_statement_lit), and
   with the photo, name tag and line in if the predecessor's last frame had them
-  in (_statement_settled); otherwise they animate as in a fresh shot.
+  in (_statement_settled); otherwise they animate as in a fresh shot. With the
+  same keep too, the photo carries on (a full-bleed quote's move runs once over
+  the run, as a still's does: _run_move); a new keep re-crops it, so it starts
+  its own creep, with a warning.
 - highlight: same image and highlight: the same, with the dim already on only
   if the predecessor's last frame had finished it.
 - timeline: the event list repeats the earlier events: they are drawn at once
@@ -118,7 +121,15 @@ class Continuity:
                                                            "image", "full_bleed")):
                 sh["_statement_lit"] = prev["end"]["lit"]
                 sh["_statement_settled"] = prev["end"]["settled"]
-                rec["run"] = same_creep
+                if qt.get("keep") == pq.get("keep"):
+                    rec["run"] = same_creep
+                else:
+                    sh["_run_move"] = None
+                    warnings.append(f"{where}: same quote as the previous shot, but its photo's "
+                                    "'keep' changes the crop, so the photo cannot carry on from "
+                                    "the previous transform. It starts its own gentle creep from "
+                                    "100% and does not rerun the move; keep the same 'keep' to "
+                                    "avoid the jump.")
             rec["end"]["lit"] = lit_count(key_times(sh, qt["key_sentence"], dur), dur)
             rec["end"]["settled"] = statement_settled(sh, dur)
         elif kind == "timeline":
@@ -206,7 +217,7 @@ class Continuity:
                         r["sh"]["_run_creep"] = r["mode"]
                     off += n
                 first = recs[i]["sh"]
-                if recs[i]["kind"] == "still":
+                if recs[i]["kind"] in ("still", "quote"):
                     move = first.get("_run_move", first.get("move"))
                     for r in recs[i + 1:j]:
                         r["sh"]["_run_move"] = move
