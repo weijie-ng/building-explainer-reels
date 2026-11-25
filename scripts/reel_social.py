@@ -140,18 +140,12 @@ def social_label(sh):
 
 
 def post_light(sh, k):
-    """The phrase to light for post k: the shot's light for voices, the
-    group's light for camps, otherwise the post's own light."""
+    """The phrase to light for post k: the shot's shared light for voices,
+    otherwise the post's own light. (A camp group's light is a narration
+    phrase that times when its posts' words light; social_timing.)"""
     soc = sh["social"]
     if soc.get("form") == "voices":
         return soc.get("light", "")
-    if soc.get("form") == "camps":
-        n = 0
-        for g in _dicts(soc.get("groups")):      # the same posts social_posts walks
-            n += len(_dicts(g.get("posts")))
-            if k < n:
-                return g.get("light", "")
-        return ""
     return social_posts(sh)[k].get("light", "")
 
 
@@ -492,17 +486,41 @@ def _per_lit(make):
 
 def social_timing(sh, dur):
     """When each post of social_posts moves, in shot time: [{"rise", "times"}].
-    times: when each of its light words lights (key_times of post_light); the
-    words a continued shot left lit (_social_lit) are lit from the start.
-    rise: when its card starts rising in (_rises); ALREADY_IN, in from the
-    first frame, for the posts a continued shot already showed
-    (_social_shown)."""
+    times: when each of its light words (post_light) lights: as the narration
+    says them (key_times), or for a camp post all at once, when the narration
+    says its group's light (_group_light_at). The words a continued shot left
+    lit (_social_lit) are lit from the start. rise: when its card starts
+    rising in (_rises); ALREADY_IN, in from the first frame, for the posts a
+    continued shot already showed (_social_shown)."""
     lit = sh.get("_social_lit") or []
     shown = sh.get("_social_shown", 0)
-    times = [R.key_times({**sh, "_statement_lit": lit[k] if k < len(lit) else 0}, post_light(sh, k), dur)
-             for k in range(len(social_posts(sh)))]
+    group_at = _group_light_at(sh, dur) if sh["social"].get("form") == "camps" else []
+    times = []
+    for k in range(len(social_posts(sh))):
+        lit0 = lit[k] if k < len(lit) else 0
+        light, at = post_light(sh, k), group_at[k] if k < len(group_at) else None
+        times.append(R.key_times({**sh, "_statement_lit": lit0}, light, dur) if at is None
+                     else [0.0 if j < lit0 else at for j in range(len(light.split()))])
     return [{"rise": ALREADY_IN if k < shown else rise, "times": tm}
             for k, (rise, tm) in enumerate(zip(_rises(sh, dur, times), times))]
+
+
+def _group_light_at(sh, dur):
+    """For each camp post, in social_posts order, when the narration says its
+    group's light, in shot time (phrase_time: 0.0 when said before the shot
+    starts). When it isn't said in the shot (said after it ends, or no word
+    times to match), as key_times would time its first word: after the shot,
+    so it doesn't light in it, or paced. None for a group without a light."""
+    out = []
+    for g in _dicts(sh["social"].get("groups")):
+        light = g.get("light")
+        at = None
+        if isinstance(light, str) and light.split():
+            at = R.phrase_time(sh, light, dur, None)
+            if at is None:
+                at = R.key_times({**sh, "_statement_lit": 0}, light, dur)[0]
+        out += [at] * len(_dicts(g.get("posts")))
+    return out
 
 
 def _rises(sh, dur, times):
@@ -542,8 +560,9 @@ def _camp_starts(sh, dur, times):
     """[(start, number of posts)] for each camp group, given each post's light
     times: when its name tag starts rising in. A group starts CUE_LEAD before
     its cue is said; without one (or the cue not found) the first group starts
-    at FIRST_IN, and a later one RISE_T before its first post's first light
-    word. A later group never starts before 0."""
+    at FIRST_IN, and a later one RISE_T before its first post's words light
+    (when the narration says the group's light). A later group never starts
+    before 0."""
     out, n = [], 0
     for g_i, g in enumerate(_dicts(sh["social"].get("groups"))):
         k = len(_dicts(g.get("posts")))
@@ -1046,8 +1065,9 @@ def camps_layout(sh):
 
 def render_camps(sh, dur):
     """Stages of a camps shot: each group's name tag rises in when the group
-    starts (_camp_starts), its chips CAMP_STEP after each other, and each
-    group lights its own words on the voice."""
+    starts (_camp_starts), its chips CAMP_STEP after each other; each chip
+    lights its own words, all of a group's at once, when the narration says
+    the group's light."""
     L = camps_layout(sh)
     timing = social_timing(sh, dur)
     shown = sh.get("_social_shown", 0)

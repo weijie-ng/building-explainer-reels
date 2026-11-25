@@ -233,7 +233,7 @@ def _run_in(phrase, text):
 def _post_problems(p, label, narration, *, light, light_in=None, photo, platform=None):
     """Why one social post can't be drawn. light: "post" (the post's own
     'light' is required), "none" (not required) or "text" (checked by the
-    caller against light_in, the shot's or group's light). photo: "one-post"
+    caller against light_in, the voices' shared light). photo: "one-post"
     (the one-post card: Instagram needs it), "outlet" (needs it) or "none"."""
     from reel_social import PLATFORMS, KINDS, DATE_RE, missing_glyphs
     if not isinstance(p, dict):
@@ -398,7 +398,10 @@ def social_problems(s, in_hook, section):
                 if not isinstance(g.get("label"), str) or not g["label"].strip():
                     problems.append(f"camp group {g_i + 1} needs 'label': what that side said, e.g. "
                                     "SOME BLAMED SINGAPORE.")
-                ok = need_light(g.get("light"), f"camp group {g_i + 1}")
+                # The group's light times its posts; each post lights its own words.
+                if need_light(g.get("light"), f"camp group {g_i + 1}") and not _run_in(g["light"], narr):
+                    problems.append(f"camp group {g_i + 1} light {g['light']!r} not found in the shot's "
+                                    "narration; give the words the narrator says as the group's posts light.")
                 if "cue" in g and not _run_in(g["cue"], narr):
                     problems.append(f"camp group {g_i + 1} cue {g['cue']!r} not found in the shot's "
                                     "narration; give the words the narrator says as the group shows.")
@@ -408,7 +411,7 @@ def social_problems(s, in_hook, section):
                                     f"{len(ps) if isinstance(ps, list) else ps!r}.")
                     continue
                 for p in ps:
-                    check(p, k, light="text", light_in=g.get("light") if ok else None, photo="none")
+                    check(p, k, light="post", photo="none")
                     k += 1
     return problems
 
