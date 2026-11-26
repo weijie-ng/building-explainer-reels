@@ -117,7 +117,8 @@ Inspect the images themselves; do not infer them from the commands' output.
   - a profile picture, photo, name, date or words that don't match the row and the record, other than an emoji the card can't draw cut with "…" (one drawn in black and white is the same character); an excerpt that isn't runs of the post's own words in order, joined by "…", or that changes what it says; a translation that isn't the row's, or that doesn't say what language it is from;
   - lit words that aren't the post's own;
   - a platform other than Facebook or Instagram, or a platform icon recoloured, redrawn or used for another platform;
-  - any count on a card (likes, comments, shares, views);
+  - any count on a card other than a camp post's like count, or a like count that doesn't match the row's recorded count;
+  - comments that show before the narration has named the outlet's post and what it reported;
   - a figure, "most", "mostly" or "majority" in the section's narration, headlines or camp labels, other than a figure in a post's own words or a date; "many" for a narrative other than the one the most rows carry;
   - a claim from the posts narrated without attribution, or an unchecked rumour stated as fact;
   - a post whose `kind` doesn't match its row, such as a post repeating a claim facts.md marks false or unchecked entered as an opinion, so its shot goes untagged;
