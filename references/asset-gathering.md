@@ -12,7 +12,7 @@ Every shot gets its visual this way, except the shots SKILL.md's "Asset gatherin
 
 A find counts only when it is **related**: it shows the people, organisations, products, places, documents or data the shot is about. A stock "hacker in a hoodie", an unrelated archive photo, or a logo shot reused from another story is not related. An archive photo of the people involved is related, but never present it as the event itself.
 
-**2. Choose.** This is a judgment, not a fixed order. Put the best related find next to what a Muse AI image or video could show, and ask which makes this shot's line clearer and more watchable.
+**2. Choose.** This is a judgment, not a fixed order, except for the hook, whose order SKILL.md gives ("The hook moves and fills the frame"). Put the best related find next to what a Muse AI image or video could show, and ask which makes this shot's line clearer and more watchable.
 - **Keep the real find** when the line rests on it as evidence: the false post or material, a statement or denial, or the document, chart, person or place behind a claim facts.md marks as alleged or disputed. Keep it, too, when it shows something the viewer couldn't otherwise picture. Never swap that evidence for AI because it looks dull. Give it motion instead: `push`, `pan`, `inset`, or a tighter keep box on the detail that matters.
 - **Use Muse AI** in four cases:
   - the line is a concept, a process or a scale (money frozen, a queue paused, a message spreading across thousands of accounts);
