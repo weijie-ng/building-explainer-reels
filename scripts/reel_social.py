@@ -18,6 +18,7 @@ Produces:
   post_layout, render_post   one post filling the band
   rumour_card, rumours_layout, render_rumours   rumours going round
   comments_layout, render_comments              comments under the news
+  comments_hold(sh, dur)     how long a comments shot's chips stay fully on screen
   chip_layout, chip_plate    a short post as a chip
   voices_layout, render_voices                  one story, many voices
   camps_layout, render_camps                    two camps
@@ -608,7 +609,7 @@ def _rises(sh, dur, times):
     posts = social_posts(sh)
     if form == "comments":
         cue = soc.get("cue") or ""
-        if R._said_at(sh, [R._norm_word(w) for w in cue.split()], dur) is None:     # can't be timed
+        if not _cue_timed(sh, dur):
             at = max(_first(times[0] if times else []) - RISE_T, 0.0)
         else:
             said = R.phrase_time(sh, cue, dur, None)            # None: said only after the shot ends
@@ -625,6 +626,28 @@ def _rises(sh, dur, times):
         said = R.phrase_time(sh, posts[k].get("cue") or "", dur, None)
         out.append(max(said - CUE_LEAD if said is not None else _first(times[k]) - RISE_T, 0.0))
     return out
+
+
+def _cue_timed(sh, dur):
+    """Whether a comments shot's cue can be timed: word times that line up
+    with the narration, and the cue said in it (R._said_at)."""
+    cue = sh["social"].get("cue") or ""
+    return R._said_at(sh, [R._norm_word(w) for w in cue.split()], dur) is not None
+
+
+def comments_hold(sh, dur):
+    """How long a comments shot's chips are all fully on screen before its
+    last frame, in seconds: 0.0 when they are still rising on it, negative
+    when they never start rising in the shot (its cue is said only after the
+    shot ends). None when the cue can't be timed (_rises then falls back on
+    the comments' lights)."""
+    if not _cue_timed(sh, dur):
+        return None
+    last = (frames_for(dur) - 1) / FPS
+    rise = max((tm["rise"] for tm in social_timing(sh, dur)), default=ALREADY_IN)
+    if rise > last + 1e-9:
+        return last - rise
+    return max(last - max(rise + RISE_T, 0.0), 0.0)
 
 
 def _first(times):

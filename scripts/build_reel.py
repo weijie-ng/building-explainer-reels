@@ -342,14 +342,14 @@ from reel_render import (render_shot, source_label, diagram_plate, header_bottom
                          apply_wipe, stat_times, summary_hold, card_rows,
                          captioned, quote_layout, versus_layout, deny_callout,
                          versus_payoff, deny_payoff)
-from reel_social import social_fit, social_files, social_tagged  # noqa: E402
+from reel_social import social_fit, social_files, social_tagged, comments_hold  # noqa: E402
 from reel_pace import pace_report, print_table, shot_kind, coverage  # noqa: E402
 from reel_continuity import Continuity  # noqa: E402
 from reel_background import uses_background  # noqa: E402
 import reel_audio  # noqa: E402
 import check_sync  # noqa: E402
 
-PAYOFF_HOLD = 1.0       # s a versus ✗ or deny callout stays fully on screen before its shot ends
+PAYOFF_HOLD = 1.0       # s a versus ✗, a deny callout or a shot's comments stay fully on screen before it ends
 
 STAGES = ("check", "narrate", "diagram-brief", "hook", "preview", "shots", "subs", "audio", "mux",
           "sync", "all")
@@ -675,7 +675,11 @@ class Build:
         there, so it is not warned. A social shot that carries on the one
         before it lays out the same cards in the same band (reel_continuity),
         so a run's layout error is reported once, on its last shot, naming the
-        shot its list starts in."""
+        shot its list starts in. A comments shot's chips (comments_hold): an
+        error when they never rise in it (its cue is said after the cut), a
+        warning when they are fully on screen under PAYOFF_HOLD; unless the
+        next shot carries its comments on and so holds them, or the cue can't
+        be timed."""
         errors, run = [], None      # run: (plan index, first shot) of the last social error
         for n, (i, j, sh, dur, name) in enumerate(plan):
             dia = sh.get("diagram") or {}
@@ -684,13 +688,12 @@ class Build:
                      else deny_callout if dia.get("deny") and dia.get("stage") == "X" else None)
             if check is None:
                 continue
+            sid = f"scene {sh.get('id', '?')}"
+            here = f"{sid} shot {j + 1}" if self.scenes[i].get("shots") else sid
             try:
                 check(sh)
             except ValueError as e:
-                msg = str(e)
-                sid = f"scene {sh.get('id', '?')}"
-                here = f"{sid} shot {j + 1}" if self.scenes[i].get("shots") else sid
-                msg = msg.replace(f"{sid}:", f"{here}:", 1)
+                msg = str(e).replace(f"{sid}:", f"{here}:", 1)
                 first = here
                 if check is social_fit and "_social_shown" in sh and run and run[0] == n - 1:
                     errors.pop()
@@ -699,9 +702,22 @@ class Build:
                 errors.append(msg)
                 run = (n, first) if check is social_fit else None
                 continue
+            nxt = plan[n + 1][2] if n + 1 < len(plan) else {}
+            if check is social_fit and sh["social"].get("form") == "comments":
+                carried = (nxt.get("social") or {}).get("form") == "comments" and "_social_shown" in nxt
+                held = None if carried else comments_hold(sh, dur)
+                cue = sh["social"].get("cue")
+                if held is not None and held < 0:
+                    errors.append(f"{here}: social comments: the shot ends before its cue {cue!r} is "
+                                  "said, so the comments never show; raise the shot's weight or say "
+                                  "the cue earlier.")
+                elif held is not None and held < PAYOFF_HOLD:
+                    warnings.append(f"beat {self.scenes[i].get('id')} shot {j + 1}: the comments rise "
+                                    f"on {cue!r} near the shot's end, so they are barely seen "
+                                    f"({held:.2f}s fully on screen); let the narration carry on past "
+                                    "the cue in this shot, or raise its weight.")
             if check in (quote_layout, social_fit):
                 continue
-            nxt = plan[n + 1][2] if n + 1 < len(plan) else {}
             if check is deny_callout and nxt.get("_diagram_cross") and (nxt.get("diagram") or {}).get("deny"):
                 continue
             payoff = versus_payoff(sh, dur) if check is versus_layout else deny_payoff(sh, dur)
