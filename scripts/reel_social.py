@@ -229,7 +229,8 @@ OUTLET_FOOT = 14              # the picture's bottom to the card's bottom
 COMMENTS_HANG = 40            # the chips end this far under the card, when that keeps
                               # them on the picture's lower half
 COMMENTS_FIT_ERROR = ("social comments: the comments don't fit over the lower half of the picture above "
-                      "y=1030; show fewer or shorter comments.")
+                      "y=1030; show fewer or shorter comments, or an excerpt of the outlet's post "
+                      "(cut words marked …).")
 
 # A short post as a chip: the avatar at the top-left, the name and icon on the
 # first row, the text under them, wrapped to at most CHIP_MAX_LINES.
@@ -1002,11 +1003,13 @@ def like_count(n):
 
 
 def like_icon(size):
-    """The like thumb scaled to size x size, tinted white, keeping its alpha (RGBA)."""
+    """The like thumb scaled to size x size, tinted white: white through the
+    scaled icon's alpha, exactly (RGBA). Cached."""
     key = ("like", size)
     if key not in _icons:
-        im = Image.open(os.path.join(ICON_DIR, LIKE_FILE)).convert("RGBA").resize((size, size), Image.LANCZOS)
-        im.paste(Image.new("RGBA", im.size, WHITE + (255,)), mask=im.getchannel("A"))
+        src = Image.open(os.path.join(ICON_DIR, LIKE_FILE)).convert("RGBA").resize((size, size), Image.LANCZOS)
+        im = Image.new("RGBA", src.size, WHITE + (255,))
+        im.putalpha(src.getchannel("A"))
         _icons[key] = im
     return _icons[key]
 
