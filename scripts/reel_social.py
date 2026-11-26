@@ -180,16 +180,13 @@ INK = (17, 17, 17)            # post text and names
 MUTED = (101, 103, 107)       # dates, "Translated from", the action row
 RULE = (218, 221, 225)        # hairlines across a card
 FALSE_RED = (196, 30, 30)     # a debunked post's FALSE line
-BUBBLE = (240, 242, 245)      # a comment's bubble
 
 RISE = 36                     # px a card rises as it fades in...
 RISE_T = 0.35                 # ...over this many seconds
 CHIP_RISE = 22                # px a chip (and a camp's name tag) rises
-COMMENT_RISE = 18             # px a comment rises
 FIRST_IN = -0.12              # s: the first card starts rising before frame 0, so it is almost in
 ALREADY_IN = -1.0             # s: a rise long before frame 0: in from the first frame
 CUE_LEAD = 0.1                # s: a card on a cue starts rising this long before the cue is said
-COMMENT_AT, COMMENT_STEP = 0.2, 0.6   # s: comment k rises at COMMENT_AT + COMMENT_STEP * k
 VOICE_STEP = 0.22             # s: voice k >= 1 rises this long after voice k - 1, from the cue
 CAMP_STEP = 0.18              # s: a camp's chip k rises CAMP_STEP * (k + 1) after its name tag
 BAND_CLEAR = 8                # the cards end this far above KEEP_BOTTOM (room for their shadow)
@@ -220,22 +217,17 @@ RUMOUR_W, RUMOUR_PX, RUMOUR_GAP = 640, 24, 22
 RUMOUR_HEAD = Head(20, 20, 54, 23, 18, 38, RUMOUR_PX)
 FIT_ERROR = "social {}: the cards don't fit above y=1030; show shorter excerpts or fewer posts."
 
-# Comments under the news: the outlet's post as a card, its comments on it. Set
-# tighter than the other cards so three comments fit under a 2-line headline.
+# Comments under the news: the outlet's post as a card showing its picture,
+# its comments as chips (the voices' look) laid over the picture's lower half.
 OUTLET_W, OUTLET_PX = 640, 24
 OUTLET_HEAD = Head(20, 16, 48, 22, 17, 34, OUTLET_PX)
 OUTLET_SIZE, OUTLET_LH = 25, 32     # the outlet's text, bold
 OUTLET_GAP = 12               # the head to the text, the text (or its last line under it) to the photo
-OUTLET_PHOTO_H = 84
-LABEL_H, LABEL_SIZE, LABEL_Y = 36, 17, 10   # the "Most relevant comments" row: height, type, text top
-COMMENT_AV, COMMENT_AV_Y = 40, 2    # a comment's avatar, at the card's text column
-COMMENT_BUB_X = 52            # its bubble starts this far right of the avatar's left edge...
-COMMENT_BUB_W = OUTLET_W - 2 * OUTLET_PX - COMMENT_BUB_X   # ...and runs to the card's padding
-COMMENT_IN, COMMENT_TOP = 16, 10    # the bubble's side padding; its name's top
-COMMENT_NAME_SIZE, COMMENT_NAME_LH = 18, 22
-COMMENT_SIZE, COMMENT_LH = 25, 31
-COMMENT_FOOT, COMMENT_GAP = 12, 10  # under a bubble's text; between bubbles
-COMMENTS_FOOT = 8             # under the last bubble
+OUTLET_FOOT = 14              # the picture's bottom to the card's bottom
+COMMENTS_HANG = 40            # the chips end this far under the card, when that keeps
+                              # them on the picture's lower half
+COMMENTS_FIT_ERROR = ("social comments: the comments don't fit over the lower half of the picture above "
+                      "y=1030; show fewer or shorter comments.")
 
 # A short post as a chip: the avatar at the top-left, the name and icon on the
 # first row, the text under them, wrapped to at most CHIP_MAX_LINES.
@@ -518,9 +510,10 @@ def social_timing(sh, dur):
     times: when each of its light words (post_light) lights: as the narration
     says them (key_times), or for a camp post all at once, when the narration
     says its group's light (_group_light_at). The words a continued shot left
-    lit (_social_lit) are lit from the start. rise: when its card starts
-    rising in (_rises); ALREADY_IN, in from the first frame, for the posts a
-    continued shot already showed (_social_shown)."""
+    lit (_social_lit) are lit from the start. rise: when its card (or chip:
+    a voice, a comment, a camp post) starts rising in (_rises); ALREADY_IN, in
+    from the first frame, for the posts a continued shot already showed
+    (_social_shown)."""
     lit = sh.get("_social_lit") or []
     shown = sh.get("_social_shown", 0)
     group_at = _group_light_at(sh, dur) if sh["social"].get("form") == "camps" else []
@@ -600,15 +593,17 @@ def _rises(sh, dur, times):
       cue not found) RISE_T before its first light word; never before 0;
     - a later voice: VOICE_STEP * (k - 1) after the shot's cue is said (RISE_T
       before the shared light without it);
-    - comment k: at COMMENT_AT + COMMENT_STEP * k, counting from the first
-      one the shot adds (_social_shown), so the box is never empty;
+    - the comments: all at once, CUE_LEAD before the shot's cue is said
+      (RISE_T before the first comment's light without it), never before 0;
+      the outlet's card is in from the first frame (render_comments);
     - a camp's chip k: CAMP_STEP * (k + 1) after its group starts (_camp_starts)."""
     soc = sh["social"]
     form = soc.get("form")
     posts = social_posts(sh)
     if form == "comments":
-        shown = sh.get("_social_shown", 0)
-        return [COMMENT_AT + COMMENT_STEP * max(k - shown, 0) for k in range(len(posts))]
+        said = R.phrase_time(sh, soc.get("cue") or "", dur, None)
+        at = said - CUE_LEAD if said is not None else _first(times[0] if times else []) - RISE_T
+        return [max(at, 0.0)] * len(posts)
     if form == "camps":
         return [start + CAMP_STEP * (k + 1) for start, n in _camp_starts(sh, dur, times) for k in range(n)]
     if form == "voices":
@@ -860,60 +855,16 @@ def render_rumours(sh, dur):
 
 # --- comments under the news -------------------------------------------------
 
-def _comment_rows(p):
-    """Where a comment's rows sit in its bubble, from the bubble's top-left:
-    dict with name_font, names (name_lines), lines (word_layout, its light
-    marked), text_y, trans_y, false_y (None unless false) and h. Raises
-    ValueError when the name or a word doesn't fit."""
-    d = _probe()
-    col = COMMENT_BUB_W - 2 * COMMENT_IN
-    fn = text_font(BOLD, COMMENT_NAME_SIZE, p["name"])
-    names = name_lines(d, p["name"], fn, col)
-    fc = font(REG, COMMENT_SIZE)
-    lines = word_layout(d, p["text"].split(), p.get("light", ""), lambda i: fc, col)
-    if _widest(lines) > col:
-        raise ValueError(f"{p['name']}'s comment has a word too wide for its bubble; show an excerpt "
-                         "(cut words marked …).")
-    text_y = COMMENT_TOP + COMMENT_NAME_LH * len(names) + 4
-    trans_y = text_y + len(lines) * COMMENT_LH
-    end = trans_y + _trans_h(p.get("translated_from"), col)
-    if p.get("kind") == "false":
-        false_y = end + FALSE_AT
-        h = false_y + _false_h(p.get("debunked_by", ""), col)
-    else:
-        false_y, h = None, end + COMMENT_FOOT
-    return {"name_font": fn, "names": names, "lines": lines, "text_y": text_y, "trans_y": trans_y,
-            "false_y": false_y, "h": h}
-
-
-def comment_plate(p, r, lit):
-    """A comment laid out as r (_comment_rows), its first lit light words lit:
-    (plate, 0). The avatar at the left, then the grey bubble with the name in
-    bold over the text."""
-    col = COMMENT_BUB_W - 2 * COMMENT_IN
-    out = Image.new("RGBA", (COMMENT_BUB_X + COMMENT_BUB_W, r["h"]), (0, 0, 0, 0))
-    R.lay(out, circle(p["avatar"], COMMENT_AV), (0, COMMENT_AV_Y))
-    bub = Image.new("RGBA", (COMMENT_BUB_W, r["h"]), BUBBLE + (255,))
-    bub.putalpha(_rounded(COMMENT_BUB_W, r["h"], 20))
-    d = ImageDraw.Draw(bub)
-    for k, ln in enumerate(r["names"]):
-        d.text((COMMENT_IN, COMMENT_TOP + COMMENT_NAME_LH * k), ln, font=r["name_font"], fill=INK)
-    draw_words(bub, r["lines"], COMMENT_IN, r["text_y"], COMMENT_LH, lit)
-    _translated(bub, COMMENT_IN, r["trans_y"], p.get("translated_from"), col)
-    if r["false_y"] is not None:
-        false_line(bub, COMMENT_IN, r["false_y"], col, p.get("debunked_by", ""))
-    out.alpha_composite(bub, (COMMENT_BUB_X, 0))
-    return out, 0
-
-
 def outlet_plate(o, L):
     """The outlet's post laid out as L (comments_layout), as a card: the head,
-    its text in bold, the translated and FALSE lines, the photo across the
-    card, and the comments label under a rule. (plate, pad)."""
+    its text in bold, the translated and FALSE lines, and its picture across
+    the card, L["photo_h"] tall, cropped to its keep box. (plate, pad)."""
     col = OUTLET_W - 2 * OUTLET_PX
     plate, pad = card_plate(OUTLET_W, L["height"])
-    pic = R.cover_on_keep(o["photo"], o.get("keep"), OUTLET_W, OUTLET_PHOTO_H)
-    plate.alpha_composite(pic.convert("RGBA"), (pad, pad + L["photo_y"]))
+    pic = R.cover_on_keep(o["photo"], o.get("keep"), OUTLET_W, L["photo_h"]).convert("RGBA")
+    face = _rounded(OUTLET_W, L["height"], 22)             # card_plate's corners
+    pic.putalpha(face.crop((0, L["photo_y"], OUTLET_W, L["photo_y"] + L["photo_h"])))
+    plate.alpha_composite(pic, (pad, pad + L["photo_y"]))
     _draw_head(plate, o, OUTLET_HEAD, OUTLET_W, pad, pad)
     d = ImageDraw.Draw(plate)
     f = font(BOLD, OUTLET_SIZE)
@@ -922,23 +873,24 @@ def outlet_plate(o, L):
     _translated(plate, pad + OUTLET_PX, pad + L["trans_y"], o.get("translated_from"), col)
     if L["false_y"] is not None:
         false_line(plate, pad + OUTLET_PX, pad + L["false_y"], col, o.get("debunked_by", ""))
-    y = pad + L["label_y"]
-    d.line([(pad, y), (pad + OUTLET_W, y)], fill=RULE, width=2)
-    d.text((pad + OUTLET_PX, y + LABEL_Y), L["label"], font=font(BOLD, LABEL_SIZE), fill=MUTED)
     return plate, pad
 
 
 def comments_layout(sh):
-    """The outlet's post with its comments under it, as one card centred in
-    the band (a run's card: placed as its last list's, _run_shot, and ending
-    under the shot's own last comment, so no empty room waits for the comments
-    a later shot adds): dict with
-    outlet (Part: the card), comments ([Part] in social_posts order, laid over
-    the card), label ("Most relevant comments" on Facebook, "Comments" on
-    Instagram), photo_box, and the card's rows from its top text (lines),
-    text_y, trans_y, false_y, photo_y, label_y and height. Raises ValueError
-    when a name, word or line doesn't fit, or the card is too tall for the
-    band."""
+    """The outlet's post as a card showing its picture, and its comments as
+    chips (text up to VOICES_W) stacked CHIP_GAP apart at the voices' x
+    positions (_voice_x), laid over the picture's lower half; the card and
+    the chips centred in the band as one group (a run's: placed as its last
+    list, _run_shot). The picture is shown whole at the card's width when that
+    fits, within POST_PHOTO_H (cropped to its keep box past it). The chips end
+    COMMENTS_HANG under the card when that keeps them on the picture's lower
+    half; otherwise they start at its middle. When the group doesn't fit the
+    band, the picture gets shorter, down to POST_PHOTO_H[0]. dict with outlet
+    (Part: the card, its avatar and picture as holes), comments ([Part] in
+    social_posts order), photo_box, photo_h, and the card's rows from its top
+    text (lines), text_y, trans_y, false_y (None unless false), photo_y and
+    height. Raises ValueError when a name, word or line doesn't fit, or with
+    COMMENTS_FIT_ERROR."""
     n = len(social_posts(sh))
     sh = _run_shot(sh)
     o = sh["social"]["outlet_post"]
@@ -952,7 +904,7 @@ def comments_layout(sh):
                         "(cut words marked …).")
         trans_h = _trans_h(o.get("translated_from"), col)
         false_h = _false_h(o.get("debunked_by", ""), col) if o.get("kind") == "false" else None
-        rows = [_comment_rows(p) for p in posts]
+        chips = [chip_layout(p, post_light(sh, k), VOICES_W) for k, p in enumerate(posts)]
     except ValueError as e:
         raise ValueError(R.scene_tag(sh) + "social comments: " + str(e)) from None
     text_y = OUTLET_HEAD.y + head["h"] + OUTLET_GAP
@@ -962,40 +914,40 @@ def comments_layout(sh):
     if false_h is not None:
         false_y, end = end + FALSE_AT, end + FALSE_AT + false_h
     photo_y = end + OUTLET_GAP
-    label_y = photo_y + OUTLET_PHOTO_H
-    y = label_y + LABEL_H
-    at = []
-    for r in rows:
-        at.append(y)
-        y += r["h"] + COMMENT_GAP
-    h = y + COMMENTS_FOOT
-    if h > bottom - top:
-        raise ValueError(R.scene_tag(sh) + FIT_ERROR.format("comments"))
-    y0 = top + (bottom - top - h) // 2
+    stack = sum(h for _, _, h in chips) + CHIP_GAP * max(len(chips) - 1, 0)
+    with Image.open(o["photo"]) as im:
+        iw, ih = im.size
+    nat = round(OUTLET_W * ih / iw)                       # the whole picture at the card's width
+    lo, hi = POST_PHOTO_H
+    for ph in list(range(min(max(nat, lo), hi), lo, -2)) + [lo]:
+        card_bottom = photo_y + ph + OUTLET_FOOT
+        stack_top = max(photo_y + ph // 2, card_bottom + COMMENTS_HANG - stack)
+        group = max(card_bottom, stack_top + stack)
+        if group <= bottom - top:
+            break
+    else:
+        raise ValueError(R.scene_tag(sh) + COMMENTS_FIT_ERROR)
+    y0 = top + (bottom - top - group) // 2
     L = {"text": text, "text_y": text_y, "trans_y": trans_y, "false_y": false_y, "photo_y": photo_y,
-         "label_y": label_y, "height": (at + [y])[n] + COMMENTS_FOOT,
-         "label": "Most relevant comments" if o.get("platform") == "facebook" else "Comments",
-         "photo_box": (40, y0 + photo_y, 40 + OUTLET_W, y0 + photo_y + OUTLET_PHOTO_H)}
-    L["outlet"] = Part(_per_lit(lambda lit: outlet_plate(o, L)), 40, y0, OUTLET_W, L["height"],
+         "photo_h": ph, "height": card_bottom,
+         "photo_box": (40, y0 + photo_y, 40 + OUTLET_W, y0 + photo_y + ph)}
+    L["outlet"] = Part(_per_lit(lambda lit: outlet_plate(o, L)), 40, y0, OUTLET_W, card_bottom,
                        [_avatar_box(OUTLET_HEAD, 40, y0), L["photo_box"]])
-    x = 40 + OUTLET_PX
-    L["comments"] = []
-    for p, r, cy in zip(posts, rows, at):
-        av = y0 + cy + COMMENT_AV_Y
-        L["comments"].append(Part(_per_lit(partial(comment_plate, p, r)), x, y0 + cy,
-                                  COMMENT_BUB_X + COMMENT_BUB_W, r["h"],
-                                  [(x, av, x + COMMENT_AV, av + COMMENT_AV)]))
-    L["comments"] = L["comments"][:n]
+    y, parts = y0 + stack_top, []
+    for k, (p, (lines, w, h)) in enumerate(zip(posts, chips)):
+        parts.append(_chip_part(p, lines, w, h, _voice_x(k, w), y))
+        y += h + CHIP_GAP
+    L["comments"] = parts[:n]
     return L
 
 
 def render_comments(sh, dur):
-    """Stages of a comments shot: the outlet's post is in from the first
-    frame; its comments rise in under it from COMMENT_AT, so the box is never
-    empty; each lights its own words."""
+    """Stages of a comments shot: the outlet's card is in from the first
+    frame, its picture whole until the chips rise in over its lower half, all
+    together on the shot's cue (_rises); each chip lights its own words."""
     L = comments_layout(sh)
-    pieces = [(L["outlet"], ALREADY_IN, [], 0)]
-    return _stages(sh, dur, pieces + _timed(L["comments"], social_timing(sh, dur), COMMENT_RISE))
+    return _stages(sh, dur, [(L["outlet"], ALREADY_IN, [], 0)]
+                   + _timed(L["comments"], social_timing(sh, dur), CHIP_RISE))
 
 
 # --- chips: many voices and two camps ----------------------------------------
@@ -1125,12 +1077,18 @@ def _chip_part(p, lines, w, h, x, y):
                 [(x + CHIP_IN, y + CHIP_IN, x + CHIP_IN + CHIP_AV, y + CHIP_IN + CHIP_AV)])
 
 
+def _voice_x(k, w):
+    """Where chip k of a stack of voices (or comments), w wide, starts:
+    alternating left and right in x 40-680, each stepping in VOICE_STAGGER px
+    from its side in turn."""
+    return 40 + VOICE_STAGGER * (k % 3) if k % 2 == 0 else 680 - w - VOICE_STAGGER * ((k + 1) % 3)
+
+
 def voices_layout(sh):
     """The voices as chips (text up to VOICES_W), stacked CHIP_GAP apart and
     centred in the band (a run's chips: as its last list, _run_shot),
-    alternating left and right, each stepping in VOICE_STAGGER px from its
-    side in turn: [Part] in social_posts order. Raises ValueError when a chip
-    can't be drawn or the stack doesn't fit."""
+    alternating left and right (_voice_x): [Part] in social_posts order.
+    Raises ValueError when a chip can't be drawn or the stack doesn't fit."""
     n = len(social_posts(sh))
     sh = _run_shot(sh)
     top, bottom = _band(sh)
@@ -1145,8 +1103,7 @@ def voices_layout(sh):
     y = top + (bottom - top - total) // 2
     out = []
     for k, (p, (lines, w, h)) in enumerate(zip(posts, chips)):
-        x = 40 + VOICE_STAGGER * (k % 3) if k % 2 == 0 else 680 - w - VOICE_STAGGER * ((k + 1) % 3)
-        out.append(_chip_part(p, lines, w, h, x, y))
+        out.append(_chip_part(p, lines, w, h, _voice_x(k, w), y))
         y += h + CHIP_GAP
     return out[:n]
 
