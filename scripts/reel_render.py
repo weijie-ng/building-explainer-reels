@@ -547,27 +547,49 @@ def word_time(scene, word, default):
     return default
 
 
-def phrase_time(scene, phrase, dur, default):
-    """Shot time at which the whole `phrase` is first spoken, its words in a
-    row (normalised as key_times does): 0.0 when that is before the shot
-    starts; `default` when it is after the shot ends, absent, or the word
+def _said_at(scene, kn, dur):
+    """The narration word index where the normalised words kn are said in a
+    row, choosing the time this shot says them: the first run that starts
+    inside the shot ([0, dur) in shot time), else the last one said before
+    it, else the first said after it. None when absent, or when the word
     times do not line up with the narration."""
     words = [_norm_word(w) for w in scene.get("narration", "").split()]
     wt = scene.get("_word_times")
-    pn = [_norm_word(w) for w in (phrase or "").split()]
-    n = len(pn)
-    if n and all(pn) and wt and len(wt) == len(words):
-        for a in range(len(words) - n + 1):
-            if words[a:a + n] == pn:
-                t = wt[a] - scene.get("_shot_start", 0.0)
-                return default if t >= dur else max(t, 0.0)
-    return default
+    n = len(kn)
+    if not (n and all(kn) and wt and len(wt) == len(words)):
+        return None
+    off = scene.get("_shot_start", 0.0)
+    before = after = None
+    for a in range(len(words) - n + 1):
+        if words[a:a + n] == kn:
+            t = wt[a] - off
+            if -1e-9 <= t < dur:
+                return a
+            if t < 0:
+                before = a
+            elif after is None:
+                after = a
+    return before if before is not None else after
+
+
+def phrase_time(scene, phrase, dur, default):
+    """Shot time at which the whole `phrase` is spoken, its words in a row
+    (normalised as key_times does), where this shot says it (_said_at): 0.0
+    when only said before the shot starts; `default` when only said after it
+    ends, absent, or the word times do not line up with the narration."""
+    a = _said_at(scene, [_norm_word(w) for w in (phrase or "").split()], dur)
+    if a is None:
+        return default
+    t = scene["_word_times"][a] - scene.get("_shot_start", 0.0)
+    return default if t >= dur else max(t, 0.0)
 
 
 def key_times(scene, text, dur):
     """When each word of `text` lights, in shot time (0.0 = lit from the first
     frame). Timed from the beat's measured word times (minus the shot's start)
-    when the sentence is found in the narration; otherwise at 0.25s a word,
+    when the sentence is found in the narration, where this shot says it
+    (_said_at: a sentence said before the shot is lit from the first frame,
+    one said only after it doesn't light in it); otherwise at 0.25s a word,
     finishing within 60% of the shot. A shot that continues the same statement
     starts with the words the previous shot ended with already lit
     ("_statement_lit")."""
@@ -575,15 +597,10 @@ def key_times(scene, text, dur):
     n = len(key)
     lit0 = min(int(scene.get("_statement_lit", 0)), n)
     times = None
-    words = [_norm_word(w) for w in scene.get("narration", "").split()]
-    wt = scene.get("_word_times")
-    kn = [_norm_word(w) for w in key]
-    if n and wt and len(wt) == len(words) and all(kn):
-        for a in range(len(words) - n + 1):
-            if words[a:a + n] == kn:
-                off = scene.get("_shot_start", 0.0)
-                times = [max(wt[a + k] - off, 0.0) for k in range(n)]
-                break
+    a = _said_at(scene, [_norm_word(w) for w in key], dur)
+    if a is not None:
+        off, wt = scene.get("_shot_start", 0.0), scene["_word_times"]
+        times = [max(wt[a + k] - off, 0.0) for k in range(n)]
     if times is None:
         step = min(0.25, 0.6 * dur / max(n - lit0, 1))
         times = [max(k + 1 - lit0, 0) * step for k in range(n)]

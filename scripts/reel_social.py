@@ -6,7 +6,7 @@ Produces:
   icon(platform, size)       the platform's icon, scaled, as RGBA
   social_posts(sh)           the posts the shot shows, in screen order
   social_files(sh)           every file the shot draws
-  social_tagged(sh)          whether any post is false or unchecked
+  social_tagged(sh)          whether any post (the outlet's too) is false or unchecked
   date_range(dates)          "20-24 OCT 2026" style range of post dates
   social_label(sh)           the header source label (voices and camps only)
   post_light(sh, k)          the phrase to light for post k
@@ -104,8 +104,11 @@ def social_files(sh):
 
 
 def social_tagged(sh):
-    """True when any post shown has kind false or unchecked."""
-    return any(p.get("kind") in ("false", "unchecked") for p in social_posts(sh))
+    """True when any post shown has kind false or unchecked: the shot's posts,
+    or the outlet's post when it carries the claim itself."""
+    soc = sh.get("social") if isinstance(sh, dict) else None
+    outlet = _dicts([soc.get("outlet_post")]) if isinstance(soc, dict) else []
+    return any(p.get("kind") in ("false", "unchecked") for p in social_posts(sh) + outlet)
 
 
 def date_range(dates):
@@ -248,8 +251,18 @@ def _probe():
 
 
 def _band(sh):
-    """(top, bottom) of the room the cards may take."""
-    return R.content_top(sh), KEEP_BOTTOM - BAND_CLEAR
+    """(top, bottom) of the room the cards may take: from under the captions
+    (or a run's lowest such top, _social_top) to the bottom safe area."""
+    return sh.get("_social_top", R.content_top(sh)), KEEP_BOTTOM - BAND_CLEAR
+
+
+def _run_shot(sh):
+    """The shot as its layout places it. A shot whose list a later shot of
+    its run carries on (reel_continuity) is placed as the run's last, longest
+    list (_social_run), so the posts it shows sit where they stay after the
+    cut; it still shows only its own posts."""
+    run = sh.get("_social_run")
+    return {**sh, "social": run} if run else sh
 
 
 def circle(path, d):
@@ -546,10 +559,11 @@ def social_end(sh, dur):
 
 def _group_light_at(sh, dur):
     """For each camp post, in social_posts order, when the narration says its
-    group's light, in shot time (phrase_time: 0.0 when said before the shot
-    starts). When it isn't said in the shot (said after it ends, or no word
-    times to match), as key_times would time its first word: after the shot,
-    so it doesn't light in it, or paced. None for a group without a light."""
+    group's light, in shot time, where this shot says it (phrase_time: 0.0
+    when only said before the shot starts). When it isn't said in the shot
+    (only after it ends, or no word times to match), as key_times would time
+    its first word: after the shot, so it doesn't light in it, or paced. None
+    for a group without a light."""
     out = []
     for g in _dicts(sh["social"].get("groups")):
         light = g.get("light")
@@ -796,9 +810,12 @@ def rumour_card(p, w):
 
 
 def rumours_layout(sh):
-    """The rumour cards, stacked RUMOUR_GAP apart and centred in the band:
-    [Part] in social_posts order. Raises ValueError when a card can't be drawn
-    or the stack doesn't fit."""
+    """The rumour cards, stacked RUMOUR_GAP apart and centred in the band
+    (a run's cards: as its last list, _run_shot): [Part] in social_posts
+    order. Raises ValueError when a card can't be drawn or the stack doesn't
+    fit."""
+    n = len(social_posts(sh))
+    sh = _run_shot(sh)
     top, bottom = _band(sh)
     try:
         cards = [rumour_card(p, RUMOUR_W) for p in social_posts(sh)]
@@ -813,7 +830,7 @@ def rumours_layout(sh):
         boxes = [(40 + x0, y + y0, 40 + x1, y + y1) for x0, y0, x1, y1 in boxes]
         out.append(Part(draw, 40, y, RUMOUR_W, h, boxes))
         y += h + RUMOUR_GAP
-    return out
+    return out[:n]
 
 
 def render_rumours(sh, dur):
@@ -895,12 +912,15 @@ def outlet_plate(o, L):
 
 def comments_layout(sh):
     """The outlet's post with its comments under it, as one card centred in
-    the band: dict with outlet (Part: the card), comments ([Part] in
-    social_posts order, laid over the card), label ("Most relevant comments"
-    on Facebook, "Comments" on Instagram), photo_box, and the card's rows
-    from its top text (lines), text_y, trans_y, false_y, photo_y, label_y and
-    height. Raises ValueError when a name, word or line doesn't fit, or the
-    card is too tall for the band."""
+    the band (a run's card: as tall as its last list's, _run_shot): dict with
+    outlet (Part: the card), comments ([Part] in social_posts order, laid over
+    the card), label ("Most relevant comments" on Facebook, "Comments" on
+    Instagram), photo_box, and the card's rows from its top text (lines),
+    text_y, trans_y, false_y, photo_y, label_y and height. Raises ValueError
+    when a name, word or line doesn't fit, or the card is too tall for the
+    band."""
+    n = len(social_posts(sh))
+    sh = _run_shot(sh)
     o = sh["social"]["outlet_post"]
     posts = social_posts(sh)
     top, bottom = _band(sh)
@@ -945,6 +965,7 @@ def comments_layout(sh):
         L["comments"].append(Part(_per_lit(partial(comment_plate, p, r)), x, y0 + cy,
                                   COMMENT_BUB_X + COMMENT_BUB_W, r["h"],
                                   [(x, av, x + COMMENT_AV, av + COMMENT_AV)]))
+    L["comments"] = L["comments"][:n]
     return L
 
 
@@ -1034,9 +1055,12 @@ def _chip_part(p, lines, w, h, x, y):
 
 def voices_layout(sh):
     """The voices as chips (text up to VOICES_W), stacked CHIP_GAP apart and
-    centred in the band, alternating left and right, each stepping in
-    VOICE_STAGGER px from its side in turn: [Part] in social_posts order.
-    Raises ValueError when a chip can't be drawn or the stack doesn't fit."""
+    centred in the band (a run's chips: as its last list, _run_shot),
+    alternating left and right, each stepping in VOICE_STAGGER px from its
+    side in turn: [Part] in social_posts order. Raises ValueError when a chip
+    can't be drawn or the stack doesn't fit."""
+    n = len(social_posts(sh))
+    sh = _run_shot(sh)
     top, bottom = _band(sh)
     posts = social_posts(sh)
     try:
@@ -1052,7 +1076,7 @@ def voices_layout(sh):
         x = 40 + VOICE_STAGGER * (k % 3) if k % 2 == 0 else 680 - w - VOICE_STAGGER * ((k + 1) % 3)
         out.append(_chip_part(p, lines, w, h, x, y))
         y += h + CHIP_GAP
-    return out
+    return out[:n]
 
 
 def render_voices(sh, dur):

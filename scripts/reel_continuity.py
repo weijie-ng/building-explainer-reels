@@ -37,16 +37,21 @@ follower. What continues:
 - social: the same form and posts, the list only growing (see
   reel_social.social_continues): the posts already shown stay in
   (_social_shown) with the words they had lit (_social_lit); only new ones rise.
+  The run shares one layout: each shot is placed as the run's last, longest
+  list (_social_run) in the run's lowest band top (_social_top), so no post
+  moves at a cut.
 Stills, quotes, diagrams, timelines, summaries and social shots also continue the base creep."""
 
 from reel_common import *  # noqa: F401,F403
 from reel_render import (still_layout, key_times, lit_count, timeline_layout, x_stage,
-                         summary_panels_shown, statement_settled)
+                         summary_panels_shown, statement_settled, content_top)
 from reel_social import social_continues, social_end
 
 
 def kind_of(sh):
-    """The renderer a shot goes to (same order as render_shot)."""
+    """The kind of visual a shot shows, for matching it with the shot before:
+    its visual key ("still" for an image, "plain" with none). A shot has one
+    visual; with more (a malformed shot), the first in this list wins."""
     for k in ("clip", "quote", "versus", "stat", "diagram", "timeline", "summary", "social", "end_card", "image"):
         if sh.get(k):
             return "still" if k == "image" else k
@@ -154,6 +159,7 @@ class Continuity:
             if p and social_continues(sh["social"], p["social"]):
                 sh["_social_shown"], sh["_social_lit"] = prev["end"]["shown"], prev["end"]["lit"]
                 rec["run"] = same_creep
+                rec["social_cont"] = True
             rec["end"]["shown"], rec["end"]["lit"] = social_end(sh, dur)
         elif kind == "diagram":
             self.link_diagram(sh, dur, where, warnings, rec, prev if near else None, same_creep)
@@ -201,10 +207,34 @@ class Continuity:
                     sh["_clip_cont"] = True
                     rec["end"]["start"] = d["clip_start"]
 
+    def social_runs(self):
+        """Give each run of social shots that carry on one another (whatever
+        their creep) one layout: a shot whose list a later shot grows is
+        placed as the run's last list (_social_run), and a shot whose band
+        starts higher than the run's lowest (a beat with a shorter header)
+        starts at that one (_social_top). Shots that already match get
+        neither field, so their cache keys are unchanged."""
+        recs, i = self.records, 0
+        while i < len(recs):
+            j = i + 1
+            while j < len(recs) and recs[j].get("social_cont"):
+                j += 1
+            if j - i > 1:
+                last = recs[j - 1]["sh"]["social"]
+                top = max(content_top(r["sh"]) for r in recs[i:j])
+                for r in recs[i:j]:
+                    if r["sh"]["social"] != last:
+                        r["sh"]["_social_run"] = last
+                    if content_top(r["sh"]) != top:
+                        r["sh"]["_social_top"] = top
+            i = j
+
     def finish(self):
         """Group shots that carry on one another into runs and give each the
         run's clock, so a run creeps (or moves) as one shot. Single shots get
-        no run fields, so their cache keys and looks are unchanged."""
+        no run fields, so their cache keys and looks are unchanged. Social
+        runs also share one layout (social_runs)."""
+        self.social_runs()
         recs, i = self.records, 0
         while i < len(recs):
             j = i + 1
