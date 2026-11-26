@@ -535,16 +535,15 @@ def sample_times(dur, events, windows):
     return sorted(ts)
 
 
-def word_time(scene, word, default):
-    """Shot time at which `word` is first spoken in the shot's narration (the
-    beat's measured word time minus the shot's start, never below 0); `default`
+def word_time(scene, word, dur, default):
+    """Shot time at which `word` is spoken in the shot's narration, where this
+    shot says it (_said_at): the beat's measured word time minus the shot's
+    start, never below 0 (past `dur` when only said after the shot); `default`
     when the word is absent or the word times do not line up with the narration."""
-    words = [_norm_word(w) for w in scene.get("narration", "").split()]
-    wt = scene.get("_word_times")
-    target = _norm_word(word)
-    if wt and len(wt) == len(words) and target in words:
-        return max(wt[words.index(target)] - scene.get("_shot_start", 0.0), 0.0)
-    return default
+    a = _said_at(scene, [_norm_word(word)], dur)
+    if a is None:
+        return default
+    return max(scene["_word_times"][a] - scene.get("_shot_start", 0.0), 0.0)
 
 
 def _said_at(scene, kn, dur):
@@ -1543,9 +1542,10 @@ def x_stage(scene, dur):
     """Stage "X": ([(node count, start time), ...], cross time). Nodes already
     shown by an earlier shot of the diagram are drawn at once (the rest are
     revealed on their words when "reveal" is on, else all at once). The red X
-    snaps on when the denial's word ("deny.word") is spoken, but never before
-    the frame after the last revealed node nor past the shot's last frame; with
-    no such word it lands at 40% of the shot, or just after the last node.
+    snaps on when the denial's word ("deny.word") is spoken, where this shot
+    says it (word_time), but never before the frame after the last revealed
+    node nor past the shot's last frame; with no such word it lands at 40% of
+    the shot, or just after the last node.
     Cross time 0.0 means the previous shot already showed the X: it is drawn
     from frame 0."""
     d = scene["diagram"]
@@ -1554,7 +1554,7 @@ def x_stage(scene, dur):
         return [(len(nodes), 0.0)], 0.0
     shown = min(int(d.get("from", scene.get("_diagram_shown", 0))), len(nodes))
     word = (d.get("deny") or {}).get("word")
-    t_word = word_time(scene, word, None) if word else None
+    t_word = word_time(scene, word, dur, None) if word else None
     last = (frames_for(dur) - 1) / FPS
     t_cross = 0.4 * dur
     first = [(len(nodes), 0.0)]
