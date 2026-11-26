@@ -277,8 +277,8 @@
                 "name": "Andi Wijaya",
                 "avatar": "chatter/andi.png",
                 "date": "21 Oct 2026",
-                "text": "This is Singapore's doing, as always.",
-                "light": "Singapore's",
+                "text": "Singapore did this, as always.",
+                "light": "Singapore",
                 "kind": "unchecked"
               },
               {
@@ -288,15 +288,15 @@
                 "date": "21 Oct 2026",
                 "text": "Singapore wants our market weak.",
                 "light": "Singapore",
-                "kind": "opinion"
+                "kind": "unchecked"
               }
             ]
           }
         },
         {
-          "headline": "POSTERS SPLIT ON WHO TO BLAME",
+          "headline": "POSTS BLAME SINGAPORE OR LOCAL RULES",
           "yellow_words": [
-            "SPLIT"
+            "BLAME"
           ],
           "social": {
             "form": "camps",
@@ -313,7 +313,7 @@
                     "date": "20 Oct 2026",
                     "text": "Singapore is behind this crash.",
                     "light": "Singapore",
-                    "kind": "opinion"
+                    "kind": "unchecked"
                   }
                 ]
               },
