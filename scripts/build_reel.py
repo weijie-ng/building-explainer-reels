@@ -670,8 +670,11 @@ class Build:
         shot. Warn when a versus ✗ or a deny callout is fully on screen for
         under PAYOFF_HOLD seconds before its shot ends: the denial was the last
         thing said. A callout the next shot carries on (it repeats "deny") holds
-        there, so it is not warned."""
-        errors = []
+        there, so it is not warned. A social shot that carries on the one
+        before it lays out the same cards in the same band (reel_continuity),
+        so a run's layout error is reported once, on its last shot, naming the
+        shot its list starts in."""
+        errors, run = [], None      # run: (plan index, first shot) of the last social error
         for n, (i, j, sh, dur, name) in enumerate(plan):
             dia = sh.get("diagram") or {}
             check = (quote_layout if sh.get("quote") else versus_layout if sh.get("versus")
@@ -683,10 +686,16 @@ class Build:
                 check(sh)
             except ValueError as e:
                 msg = str(e)
-                if self.scenes[i].get("shots"):
-                    sid = f"scene {sh.get('id', '?')}"
-                    msg = msg.replace(f"{sid}:", f"{sid} shot {j + 1}:", 1)
+                sid = f"scene {sh.get('id', '?')}"
+                here = f"{sid} shot {j + 1}" if self.scenes[i].get("shots") else sid
+                msg = msg.replace(f"{sid}:", f"{here}:", 1)
+                first = here
+                if check is social_fit and "_social_shown" in sh and run and run[0] == n - 1:
+                    errors.pop()
+                    first = run[1]
+                    msg += f" It carries on the list from {first}: change the posts there too."
                 errors.append(msg)
+                run = (n, first) if check is social_fit else None
                 continue
             if check in (quote_layout, social_fit):
                 continue

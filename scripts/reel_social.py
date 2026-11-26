@@ -584,13 +584,15 @@ def _rises(sh, dur, times):
       cue not found) RISE_T before its first light word; never before 0;
     - a later voice: VOICE_STEP * (k - 1) after the shot's cue is said (RISE_T
       before the shared light without it);
-    - comment k: at COMMENT_AT + COMMENT_STEP * k, so the box is never empty;
+    - comment k: at COMMENT_AT + COMMENT_STEP * k, counting from the first
+      one the shot adds (_social_shown), so the box is never empty;
     - a camp's chip k: CAMP_STEP * (k + 1) after its group starts (_camp_starts)."""
     soc = sh["social"]
     form = soc.get("form")
     posts = social_posts(sh)
     if form == "comments":
-        return [COMMENT_AT + COMMENT_STEP * k for k in range(len(posts))]
+        shown = sh.get("_social_shown", 0)
+        return [COMMENT_AT + COMMENT_STEP * max(k - shown, 0) for k in range(len(posts))]
     if form == "camps":
         return [start + CAMP_STEP * (k + 1) for start, n in _camp_starts(sh, dur, times) for k in range(n)]
     if form == "voices":
@@ -912,7 +914,9 @@ def outlet_plate(o, L):
 
 def comments_layout(sh):
     """The outlet's post with its comments under it, as one card centred in
-    the band (a run's card: as tall as its last list's, _run_shot): dict with
+    the band (a run's card: placed as its last list's, _run_shot, and ending
+    under the shot's own last comment, so no empty room waits for the comments
+    a later shot adds): dict with
     outlet (Part: the card), comments ([Part] in social_posts order, laid over
     the card), label ("Most relevant comments" on Facebook, "Comments" on
     Instagram), photo_box, and the card's rows from its top text (lines),
@@ -953,10 +957,10 @@ def comments_layout(sh):
         raise ValueError(R.scene_tag(sh) + FIT_ERROR.format("comments"))
     y0 = top + (bottom - top - h) // 2
     L = {"text": text, "text_y": text_y, "trans_y": trans_y, "false_y": false_y, "photo_y": photo_y,
-         "label_y": label_y, "height": h,
+         "label_y": label_y, "height": (at + [y])[n] + COMMENTS_FOOT,
          "label": "Most relevant comments" if o.get("platform") == "facebook" else "Comments",
          "photo_box": (40, y0 + photo_y, 40 + OUTLET_W, y0 + photo_y + OUTLET_PHOTO_H)}
-    L["outlet"] = Part(_per_lit(lambda lit: outlet_plate(o, L)), 40, y0, OUTLET_W, h,
+    L["outlet"] = Part(_per_lit(lambda lit: outlet_plate(o, L)), 40, y0, OUTLET_W, L["height"],
                        [_avatar_box(OUTLET_HEAD, 40, y0), L["photo_box"]])
     x = 40 + OUTLET_PX
     L["comments"] = []
