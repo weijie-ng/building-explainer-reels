@@ -225,12 +225,16 @@ SOCIAL_CUE_WHERE = {"post": "a one-post card is in from the first frame and take
                     "camps": "give each group its own 'cue'"}
 
 
-def _run_in(phrase, text):
-    """Whether phrase's words appear in text as a run, normalised as
-    reel_render.key_times does (case and punctuation ignored)."""
+def _words(text):
+    """text's words normalised as reel_render.key_times does (case and
+    punctuation ignored; a word of no Latin letters or digits drops out)."""
     from reel_render import _norm_word
-    key = [w for w in (_norm_word(w) for w in str(phrase).split()) if w]
-    words = [w for w in (_norm_word(w) for w in str(text).split()) if w]
+    return [w for w in (_norm_word(w) for w in str(text).split()) if w]
+
+
+def _run_in(phrase, text):
+    """Whether phrase's words appear in text as a run (_words)."""
+    key, words = _words(phrase), _words(text)
     return bool(key) and any(words[k:k + len(key)] == key for k in range(len(words) - len(key) + 1))
 
 
@@ -238,9 +242,7 @@ def _named_before(name, cue, text):
     """Whether the name's words appear in text in a row (the last may carry one
     extra trailing "s", from a possessive), starting before the first run of
     the cue's words. Words are normalised as _run_in does."""
-    from reel_render import _norm_word
-    norm = lambda t: [w for w in (_norm_word(w) for w in str(t).split()) if w]
-    key, ckey, words = norm(name), norm(cue), norm(text)
+    key, ckey, words = _words(name), _words(cue), _words(text)
     if not key or not ckey:
         return False
     first = next((k for k in range(len(words) - len(ckey) + 1) if words[k:k + len(ckey)] == ckey), None)
@@ -408,6 +410,22 @@ def social_problems(s, in_hook, section):
             return False
         return True
 
+    def said_cue(need, what):
+        """The shot-level cue (comments, voices) when it is one phrase said in the
+        narration; else None, with the problem added."""
+        cue = soc.get("cue")
+        if not cue or (isinstance(cue, str) and not cue.strip()):
+            problems.append(f"{form} needs 'cue': {need}")
+        elif not isinstance(cue, str):
+            problems.append(f"{form} cue {cue!r} must be a string: the words the narrator says as the "
+                            f"{what} show, as one phrase.")
+        elif not _run_in(cue, narr):
+            problems.append(f"{form} cue {cue!r} not found in the shot's narration; give the words "
+                            f"the narrator says as the {what} show.")
+        else:
+            return cue
+        return None
+
     # A shot-level 'light' and 'cue' are the voices' own.
     if form != "voices" and "light" in soc:
         problems.append(f"{form}: a shot-level 'light' is used only by voices (the words every voice "
@@ -429,17 +447,14 @@ def social_problems(s, in_hook, section):
         if o is not None:
             plat = o.get("platform") if isinstance(o, dict) else None
             check(o, 0, label="social outlet post", light="none", photo="outlet")
-        cue = soc.get("cue")
-        if not cue:
-            problems.append("comments needs 'cue': the words the narrator says as the comments show, "
-                            "after naming the outlet's post (\"Under CNA's post on the slide, "
-                            "commenters blamed Singapore\": cue \"commenters blamed\").")
-        elif not _run_in(cue, narr):
-            problems.append(f"comments cue {cue!r} not found in the shot's narration; give the words "
-                            "the narrator says as the comments show.")
-        else:
+        cue = said_cue("the words the narrator says as the comments show, after naming the outlet's "
+                       "post (\"Under CNA's post on the slide, commenters blamed Singapore for it\": "
+                       "cue \"commenters blamed\").", "comments")
+        if cue is not None:
+            # A name with no words to match (all in a script like Chinese or Thai) isn't
+            # checked: the narration says it in its own way.
             name = o.get("name") if isinstance(o, dict) else None
-            if name and not _named_before(name, cue, narr):
+            if name and _words(name) and not _named_before(name, cue, narr):
                 problems.append(f"comments: the narration must name the outlet's post ({name!r}) "
                                 f"before the cue {cue!r}; introduce the post first "
                                 f"(\"Under {name}'s post on <what it reported>, ...\"), then say the cue.")
@@ -447,11 +462,7 @@ def social_problems(s, in_hook, section):
             check(p, k, light="post", photo="none", platform=plat)
     elif form == "voices":
         ok = need_light(soc.get("light"), "voices")
-        if not soc.get("cue"):
-            problems.append("voices needs 'cue': the words the narrator says as the first voice shows.")
-        elif not _run_in(soc["cue"], narr):
-            problems.append(f"voices cue {soc['cue']!r} not found in the shot's narration; give the "
-                            "words the narrator says as the voices show.")
+        said_cue("the words the narrator says as the first voice shows.", "voices")
         for k, p in enumerate(post_list("posts")):
             check(p, k, light="text", light_in=soc.get("light") if ok else None, photo="none")
     elif form == "camps":
