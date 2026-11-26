@@ -4,6 +4,7 @@ renderers.
 Produces:
   constants PLATFORMS, FORMS, KINDS, ICON_DIR, ICON_FILES, DATE_RE
   icon(platform, size)       the platform's icon, scaled, as RGBA
+  like_count(n), like_icon(size), like_pill(platform, n)   a camp chip's like badge
   social_posts(sh)           the posts the shot shows, in screen order
   social_files(sh)           every file the shot draws
   social_tagged(sh)          whether any post (the outlet's too) is false or unchecked
@@ -49,6 +50,10 @@ ICON_FILES = {"facebook": "facebook.png", "instagram": "instagram.png"}
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 DATE_RE = re.compile(r"^(\d{1,2}) (%s) (\d{4})$" % "|".join(MONTHS))
 
+LIKE_FILE = "like.png"
+# Wikimedia Commons "Font Awesome 5 solid thumbs-up.svg" (Font Awesome Free
+# 5.2.0 by @fontawesome - https://fontawesome.com, CC BY 4.0), tinted white.
+
 _icons = {}
 
 
@@ -88,7 +93,8 @@ def social_posts(sh):
 
 def social_files(sh):
     """Every file the shot draws: each post's avatar and photo, the outlet
-    post's too, and the icon file of each platform shown."""
+    post's too, the icon file of each platform shown, and the like icon when
+    a post carries likes."""
     soc = sh.get("social") if isinstance(sh, dict) else None
     outlet = _dicts([soc.get("outlet_post")]) if isinstance(soc, dict) else []
     posts = social_posts(sh) + outlet
@@ -100,6 +106,8 @@ def social_files(sh):
     for plat in PLATFORMS:
         if any(p.get("platform") == plat for p in posts):
             files.append(os.path.join(ICON_DIR, ICON_FILES[plat]))
+    if any(p.get("likes") for p in posts):
+        files.append(os.path.join(ICON_DIR, LIKE_FILE))
     return files
 
 
@@ -244,6 +252,10 @@ CHIP_GAP = 10                 # between voices
 VOICE_STAGGER = 26            # each voice steps this far in from its side, in turn
 CAMP_CHIP_X = 64              # a camp's chips sit indented under its name tag (at x = 40)
 TAG_GAP, CAMP_CHIP_GAP, CAMP_GAP = 12, 12, 30   # tag to chips; between chips; between camps
+FB_BLUE, IG_RED = (8, 102, 255), (255, 48, 64)   # the like pill's badge colours
+LIKE_H = 28                   # the like pill's height
+LIKE_ROOM = 16                # a chip with likes is this much taller: the pill, centred on its bottom edge, reaches 14 above it
+LIKE_INSET = 14               # the pill's right edge, in from the chip's right edge
 
 
 def _probe():
@@ -343,15 +355,19 @@ def draw_words(im, lines, x0, y0, lh, lit, ink=INK):
             d.text((x0 + x, y), w, font=f, fill=BLACK if (k is not None and k < lit) else ink)
 
 
-def heart(d, x, y, s, color, width=3):
-    """An outlined heart centred on (x, y), about s px across."""
+def heart(d, x, y, s, color, width=3, fill=None):
+    """A heart centred on (x, y), about s px across: outlined, or filled with
+    fill when given."""
     pts = []
     for k in range(64):
         t = 2 * math.pi * k / 64
         pts.append((x + s * 16 * math.sin(t) ** 3 / 34,
                     y - s * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t)
                              - math.cos(4 * t)) / 34))
-    d.line(pts + [pts[0]], fill=color, width=width, joint="curve")
+    if fill is not None:
+        d.polygon(pts, fill=fill)
+    else:
+        d.line(pts + [pts[0]], fill=color, width=width, joint="curve")
 
 
 def footer(im, platform, x0, y, w):
@@ -984,6 +1000,54 @@ def render_comments(sh, dur):
 
 # --- chips: many voices and two camps ----------------------------------------
 
+def like_count(n):
+    """A like count written short, truncated and never rounded up: 845, 1.2K,
+    12K, 1M, 25M."""
+    for div, unit in ((1000000, "M"), (1000, "K")):
+        if n >= div:
+            tenths = n * 10 // div
+            return f"{tenths // 10}{unit}" if tenths >= 100 or tenths % 10 == 0 else f"{tenths / 10}{unit}"
+    return str(n)
+
+
+def like_icon(size):
+    """The like thumb scaled to size x size, tinted white, keeping its alpha (RGBA)."""
+    key = ("like", size)
+    if key not in _icons:
+        im = Image.open(os.path.join(ICON_DIR, LIKE_FILE)).convert("RGBA").resize((size, size), Image.LANCZOS)
+        im.paste(Image.new("RGBA", im.size, WHITE + (255,)), mask=im.getchannel("A"))
+        _icons[key] = im
+    return _icons[key]
+
+
+def like_pill(platform, n):
+    """The reaction pill LIKE_H tall (RGBA): None for 0 likes. A white rounded
+    pill with a hairline border holding the platform's badge (a blue circle
+    with a white thumb, or a red heart) and the count."""
+    if not n:
+        return None
+    f = font(BOLD, 16)
+    txt = like_count(n)
+    tw = math.ceil(_probe().textlength(txt, font=f))
+    w = 10 + 20 + 6 + tw + 12
+    pill = Image.new("RGBA", (w, LIKE_H), (0, 0, 0, 0))
+    pill.paste(RULE + (255,), (0, 0), _rounded(w, LIKE_H, LIKE_H // 2))
+    pill.paste(WHITE + (255,), (1, 1), _rounded(w - 2, LIKE_H - 2, LIKE_H // 2 - 1))
+    k = 4
+    badge = Image.new("RGBA", (20 * k, 20 * k), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(badge)
+    if platform == "facebook":
+        bd.ellipse([0, 0, 20 * k - 1, 20 * k - 1], fill=FB_BLUE + (255,))
+    else:
+        heart(bd, 10 * k, 10 * k + 1 * k, 18 * k, IG_RED, fill=IG_RED + (255,))
+    badge = badge.resize((20, 20), Image.LANCZOS)
+    pill.alpha_composite(badge, (10, (LIKE_H - 20) // 2))
+    if platform == "facebook":
+        pill.alpha_composite(like_icon(12), (14, (LIKE_H - 12) // 2))
+    ImageDraw.Draw(pill).text((10 + 20 + 6, LIKE_H // 2), txt, font=f, fill=MUTED, anchor="lm")
+    return pill
+
+
 def _chip_rows(p, cw, n):
     """Where a chip's rows sit, from its top-left, for a text column cw wide
     holding n lines of text: dict with name_font, names (name_lines), text_y,
@@ -996,6 +1060,7 @@ def _chip_rows(p, cw, n):
     end = trans_y + _trans_h(p.get("translated_from"), cw)
     false_y = end + FALSE_AT if p.get("kind") == "false" else None
     h = end + CHIP_FOOT if false_y is None else false_y + _false_h(p.get("debunked_by", ""), cw)
+    h += LIKE_ROOM if p.get("likes") else 0
     return {"name_font": fn, "names": names, "text_y": text_y, "trans_y": trans_y, "false_y": false_y,
             "h": h}
 
@@ -1048,6 +1113,9 @@ def chip_plate(p, lines, w, h, lit):
     _translated(plate, x, pad + r["trans_y"], p.get("translated_from"), cw)
     if r["false_y"] is not None:
         false_line(plate, x, pad + r["false_y"], cw, p.get("debunked_by", ""))
+    pill = like_pill(p["platform"], p.get("likes"))
+    if pill is not None:
+        R.lay(plate, pill, (pad + w - LIKE_INSET - pill.width, pad + h - LIKE_H // 2))
     return plate, pad
 
 
@@ -1090,6 +1158,11 @@ def render_voices(sh, dur):
     return _stages(sh, dur, _timed(voices_layout(sh), social_timing(sh, dur), CHIP_RISE))
 
 
+def _pill_gap(p):
+    """The room a chip's like pill takes under it, past the chip's bottom edge."""
+    return LIKE_H // 2 if p.get("likes") else 0
+
+
 def camps_layout(sh):
     """The two camps stacked CAMP_GAP apart and centred in the band: each
     group's name tag (R.name_tag of its label) at x = 40 and its chips (text
@@ -1113,8 +1186,8 @@ def camps_layout(sh):
             groups.append((R.name_tag(label), chips))
     except ValueError as e:
         raise ValueError(R.scene_tag(sh) + "social camps: " + str(e)) from None
-    heights = [tag.height + TAG_GAP + sum(c[3] for c in chips) + CAMP_CHIP_GAP * max(len(chips) - 1, 0)
-               for tag, chips in groups]
+    heights = [tag.height + TAG_GAP + sum(c[3] + _pill_gap(c[0]) for c in chips)
+               + CAMP_CHIP_GAP * max(len(chips) - 1, 0) for tag, chips in groups]
     total = sum(heights) + CAMP_GAP * (len(groups) - 1)
     if total > bottom - top:
         raise ValueError(R.scene_tag(sh) + FIT_ERROR.format("camps"))
@@ -1125,7 +1198,7 @@ def camps_layout(sh):
         cy = y + tag.height + TAG_GAP
         for p, lines, w, h in chips:
             parts.append(_chip_part(p, lines, w, h, CAMP_CHIP_X, cy))
-            cy += h + CAMP_CHIP_GAP
+            cy += h + CAMP_CHIP_GAP + _pill_gap(p)
         y += gh + CAMP_GAP
     return {"tags": tags, "chips": parts}
 

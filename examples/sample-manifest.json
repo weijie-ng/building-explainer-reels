@@ -313,7 +313,8 @@
                     "date": "20 Oct 2026",
                     "text": "Singapore is behind this crash.",
                     "light": "Singapore",
-                    "kind": "unchecked"
+                    "kind": "unchecked",
+                    "likes": 1243
                   }
                 ]
               },
@@ -329,7 +330,8 @@
                     "date": "23 Oct 2026",
                     "text": "Our own local rules did this.",
                     "light": "local rules",
-                    "kind": "opinion"
+                    "kind": "opinion",
+                    "likes": 389
                   }
                 ]
               }

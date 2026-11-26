@@ -98,12 +98,14 @@ The other scripts:
 | `SKILL.md` | the skill: reporting structure, tone and sourcing, visual spec, workflow and verification gate |
 | `references/` | detail the agent reads at the step that needs it: the chatter sweep, asset gathering, AI video, the end card, the story background, diagrams and clips, the verification checklist, the reference format and two case studies |
 | `scripts/` | the build (`build_reel.py` and its `reel_*.py` modules) and the standalone checks above |
-| `assets/` | the Facebook and Instagram icons the social shots draw (`assets/icons/`) |
+| `assets/` | the Facebook and Instagram icons and the like thumb the social shots draw (`assets/icons/`) |
 | `examples/sample-manifest.json` | a manifest showing each kind of shot: clips, images, the four statement shots (a highlighted screenshot, a quote shot, claim vs denial, the denial on the chain), the diagram, a stat, social shots, the timeline and the end card |
 
 ## Credits
 
 The platform icons in `assets/icons/` come from Wikimedia Commons: `facebook.png` from "2023 Facebook icon.svg", and `instagram.png` from "Instagram Glyph Gradient RGB logo.svg", which Commons took from Meta's brand resources. Both are in the public domain, and both are trademarks of Meta. The build uses them unaltered (scaled only), only on social cards, and only for the post's own platform.
+
+`like.png` is "Font Awesome 5 solid thumbs-up.svg" from Wikimedia Commons, by Font Awesome (Font Awesome Free 5.2.0 by @fontawesome - https://fontawesome.com), licensed CC BY 4.0; the build tints it white for the Facebook like badge.
 
 ## Limits
 
