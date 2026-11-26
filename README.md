@@ -105,7 +105,7 @@ The other scripts:
 
 The platform icons in `assets/icons/` come from Wikimedia Commons: `facebook.png` from "2023 Facebook icon.svg", and `instagram.png` from "Instagram Glyph Gradient RGB logo.svg", which Commons took from Meta's brand resources. Both are in the public domain, and both are trademarks of Meta. The build uses them unaltered (scaled only), only on social cards, and only for the post's own platform.
 
-`like.png` is "Font Awesome 5 solid thumbs-up.svg" from Wikimedia Commons, by Font Awesome (Font Awesome Free 5.2.0 by @fontawesome - https://fontawesome.com), licensed CC BY 4.0; the build tints it white for the Facebook like badge.
+`like.png` is "Font Awesome 5 solid thumbs-up.svg" from Wikimedia Commons, by Font Awesome (Font Awesome Free 5.2.0 by @fontawesome - https://fontawesome.com), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); the build tints it white for the Facebook like badge.
 
 ## Limits
 
