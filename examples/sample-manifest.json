@@ -249,6 +249,7 @@
       "material": "recreated",
       "shots": [
         {
+          "weight": 1.2,
           "headline": "CNA COMMENTERS BLAME SINGAPORE",
           "yellow_words": [
             "BLAME"
@@ -267,10 +268,8 @@
                 0.0,
                 1.0,
                 1.0
-              ],
-              "kind": "opinion"
+              ]
             },
-            "cue": "Under CNA's post",
             "comments": [
               {
                 "platform": "facebook",
