@@ -167,7 +167,7 @@ def compose(base, layer):
 # --- scene renderers: each returns [(base, overlay_or_None, start), ...] ----
 
 def keep_layout(iw, ih, keep, band_top, band_bottom):
-    """Zoom as far as the keep box allows (see SKILL.md, Layout).
+    """Zoom as far as the keep box allows (see references/visual-spec.md, Layout).
 
     keep: (x0, y0, x1, y1) as fractions of the image: the part that makes
     the image relevant. Returns (scale, x_off, y_off, mode). The keep box
@@ -230,7 +230,7 @@ def still_layout(scene, size, warnings):
         if not keep:
             keep = (0, 0, 1, 1)
             warnings.append(f"scene {scene.get('id')}: no 'keep' box, so the whole image is "
-                            "shown; add one to let it zoom (see SKILL.md, Layout).")
+                            "shown; add one to let it zoom (see references/visual-spec.md, Layout).")
     s, x, y, mode = keep_layout(size[0], size[1], keep, band_top, KEEP_BOTTOM)
     if hook_fill and scene.get("keep"):
         k = scene["keep"]

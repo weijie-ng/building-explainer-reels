@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Fill the end card's pointer from an article URL (SKILL.md, "End card").
+Fill the end card's pointer from an article URL (references/visual-spec.md, "End card").
 
   python3 scripts/fetch_preview.py <article url> [--photo-out FILE]
 

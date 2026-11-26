@@ -1,4 +1,4 @@
-"""The reel's story background (SKILL.md, "Background").
+"""The reel's story background (references/visual-spec.md, "Background").
 
 Faint flat shapes in two fixed tints of the reel's blue, drawn by the build
 behind every shot that would otherwise show plain blue: inset quotes, claim vs

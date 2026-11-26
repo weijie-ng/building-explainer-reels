@@ -594,8 +594,9 @@ def _rises(sh, dur, times):
     - the first post, rumour or voice: at FIRST_IN, almost in on frame 0;
     - a later rumour: CUE_LEAD before its cue is said, or without one (or the
       cue not found) RISE_T before its first light word; never before 0;
-    - a later voice: VOICE_STEP * (k - 1) after the shot's cue is said (RISE_T
-      before the shared light without it);
+    - a later voice: the first new one as the shot's cue is said (RISE_T
+      before the shared light without it), each after it VOICE_STEP later; in
+      a continued shot the first new one is the first it hadn't shown;
     - the comments: all at once, only on the shot's cue, so never before the
       narration names the post: CUE_LEAD before the cue is said in the shot
       (never before 0); at 0.0 when it was said before the shot; at dur, past
@@ -621,7 +622,8 @@ def _rises(sh, dur, times):
     if form == "voices":
         said = R.phrase_time(sh, soc.get("cue") or "", dur, None)
         base = said if said is not None else max(_first(times[0] if times else []) - RISE_T, 0.0)
-        return [FIRST_IN] + [base + VOICE_STEP * (k - 1) for k in range(1, len(posts))]
+        new = max(sh.get("_social_shown", 0), 1)          # the first voice that rises on the cue
+        return [FIRST_IN] + [base + VOICE_STEP * (k - new) for k in range(1, len(posts))]
     out = [FIRST_IN]                                  # a post, rumours
     for k in range(1, len(posts)):
         said = R.phrase_time(sh, posts[k].get("cue") or "", dur, None)
@@ -758,6 +760,10 @@ def post_layout(sh):
         if _widest(lines) <= max_w and (photo_h >= POST_PHOTO_H[0] if photo else fixed <= bottom - top):
             break
     else:
+        if ig and d.textlength(p["name"], font=fb) > max_w:     # it leads the caption, unbroken
+            raise ValueError(R.scene_tag(sh) + f"social post: the name {p['name']!r} is wider than "
+                             "the card, where it leads the caption; cut it as an excerpt, joining "
+                             "the runs with \"…\".")
         raise ValueError(R.scene_tag(sh) + POST_FIT_ERROR)
     photo_h = min(photo_h, POST_PHOTO_H[1])
     h = fixed + (photo_h + 14 if photo else 0)

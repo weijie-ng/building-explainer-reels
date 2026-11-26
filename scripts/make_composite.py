@@ -88,7 +88,7 @@ AVATAR = 30         # avatar diameter
 NAME_SIZE = 22      # account name size; shrinks to NAME_MIN to fit, never truncated
 NAME_MIN = 14
 FADE = 0.2          # each tile fades in over this long
-MAX_SHOT = 6.0      # SKILL.md: shots are never over 6s
+MAX_SHOT = 6.0      # references/visual-spec.md: shots are never over 6s
 MADE_BY = "make_composite"   # written to the output's comment tag
 
 

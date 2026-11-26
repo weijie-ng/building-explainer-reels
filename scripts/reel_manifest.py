@@ -113,7 +113,7 @@ def highlight_problems(s):
 QUOTE_REQUIRED = ("outlet", "date", "headline", "key_sentence", "speaker", "image", "image_source")
 QUOTE_MAX_HEADLINE_WORDS = 10
 QUOTE_MAX = 2                # quote shots per reel
-RETIRED_CARD = ("scene {sid}: 'card' (the headline card) is retired. Re-plan the shot from SKILL.md "
+RETIRED_CARD = ("scene {sid}: 'card' (the headline card) is retired. Re-plan the shot from references/visual-spec.md "
                 "\"Statement shots\": a clip of the statement; the statement highlighted on its "
                 "screenshot (\"highlight\"); claim vs denial (\"versus\"); the denial on the chain "
                 "(\"diagram\": {{\"deny\"}}); a quote over a real photo of who said it (\"quote\", "
@@ -132,7 +132,7 @@ def quote_problems(s, in_hook):
     missing = [k for k in QUOTE_REQUIRED if not q.get(k)]
     if missing:
         problems.append(f"quote needs {', '.join(missing)}; a quote always shows a real photo; "
-                        "with none, see SKILL.md \"Statement shots\".")
+                        "with none, see references/visual-spec.md \"Statement shots\".")
     if q.get("headline"):
         n = len(q["headline"].replace("…", " ").split())
         if n > QUOTE_MAX_HEADLINE_WORDS:
@@ -225,17 +225,46 @@ SOCIAL_CUE_WHERE = {"post": "a one-post card is in from the first frame and take
                     "camps": "give each group its own 'cue'"}
 
 
-def _words(text):
-    """text's words normalised as reel_render.key_times does (case and
-    punctuation ignored; a word of no Latin letters or digits drops out)."""
+def _keys(text):
+    """text's words normalised as the renderer matches them (reel_render.
+    _norm_word: case and punctuation ignored). A word with no Latin letter or
+    digit (a lone "-" or "&") stays, as an empty key, and breaks a run there."""
     from reel_render import _norm_word
-    return [w for w in (_norm_word(w) for w in str(text).split()) if w]
+    return [_norm_word(w) for w in str(text).split()]
+
+
+def _words(text):
+    """_keys without the empty ones: for a name, which only validation matches."""
+    return [w for w in _keys(text) if w]
+
+
+def _has_run(key, words):
+    return bool(key) and any(words[k:k + len(key)] == key for k in range(len(words) - len(key) + 1))
 
 
 def _run_in(phrase, text):
-    """Whether phrase's words appear in text as a run (_words)."""
-    key, words = _words(phrase), _words(text)
-    return bool(key) and any(words[k:k + len(key)] == key for k in range(len(words) - len(key) + 1))
+    """Whether phrase's words appear in text as a run, matched as the renderer
+    matches a light or cue (_keys): a phrase holding a word with no Latin
+    letter or digit never matches."""
+    key = _keys(phrase)
+    return all(key) and _has_run(key, _keys(text))
+
+
+def _phrase_problem(what, phrase, text, where, fix):
+    """Why phrase (a light or cue) can't be lit or timed in text as the renderer
+    finds it, as a message, or None. what names it ("camp group 1 cue"), where
+    is where it was looked for and fix what to give instead."""
+    if not isinstance(phrase, str):
+        return f"{what} {phrase!r} must be a string: the words, as one phrase."
+    marks = [w for w in phrase.split() if not _words(w)]
+    if marks:
+        return (f"{what} {phrase!r} holds {', '.join(repr(w) for w in marks)}, with no Latin letter "
+                "or digit, so the build can't time or light it; take it out.")
+    if _run_in(phrase, text):
+        return None
+    gap = (" (a mark standing alone between its words there breaks the run: give words with "
+           "nothing between them)" if _has_run(_words(phrase), _words(text)) else "")
+    return f"{what} {phrase!r} not found in {where}{gap}; {fix}"
 
 
 def _named_before(name, cue, text):
@@ -265,7 +294,7 @@ def _post_problems(p, label, narration, *, light, light_in=None, photo, platform
     outlet's own report is untagged) or "none". cue: whether the post may
     take a 'cue' (a later rumour). likes: whether the post may carry 'likes'
     (a camp post)."""
-    from reel_social import PLATFORMS, KINDS, DATE_RE, missing_glyphs
+    from reel_social import PLATFORMS, KINDS, DATE_RE, FALSE_SIZE, TRANS_SIZE, missing_glyphs
     if not isinstance(p, dict):
         return [f"{label} must be an object: platform, name, avatar, date, text, kind."]
     out = []
@@ -287,6 +316,9 @@ def _post_problems(p, label, narration, *, light, light_in=None, photo, platform
         out.append(f"{label}: 'debunked_by' goes only on a post of kind false.")
     if p.get("date") and not (isinstance(p["date"], str) and DATE_RE.match(p["date"])):
         out.append(f"{label}: date {p['date']!r} must be as posted, written like 22 Oct 2026.")
+    for key in ("name", "text", "debunked_by", "translated_from"):
+        if p.get(key) is not None and not isinstance(p[key], str):
+            out.append(f"{label}: {key} {p[key]!r} must be a string, as the post or facts.md writes it.")
     text, name = str(p.get("text") or ""), str(p.get("name") or "")
     if light == "none" and "light" in p:
         out.append(f"{label}: the outlet's post lights no words (only its comments do); take "
@@ -295,15 +327,18 @@ def _post_problems(p, label, narration, *, light, light_in=None, photo, platform
         out.append(f"{label}: a voice lights the shot's shared 'light', not its own; take its "
                    "'light' out.")
     phrase = light_in if light == "text" else p.get("light") if light == "post" else None
-    if phrase and text and not _run_in(phrase, text):
-        out.append(f"{label}: light {phrase!r} not found in its text; light only the post's "
-                   "own words.")
+    bad = _phrase_problem(f"{label}: light", phrase, text, "its text",
+                          "light only the post's own words.") if phrase and text else None
+    if bad:
+        out.append(bad)
     if "cue" in p and not cue:
         out.append(f"{label}: a post's 'cue' is used only on a later rumour, to time its card; "
                    "take it out (a voices shot and a camp group take their own 'cue').")
-    elif "cue" in p and not _run_in(p["cue"], narration):
-        out.append(f"{label}: cue {p['cue']!r} not found in the shot's narration; give the words "
-                   "the narrator says as this post shows.")
+    elif "cue" in p:
+        bad = _phrase_problem(f"{label}: cue", p["cue"], narration, "the shot's narration",
+                              "give the words the narrator says as this post shows.")
+        if bad:
+            out.append(bad)
     if "likes" in p and not likes:
         out.append(f"{label}: 'likes' shows only on a camp post; take it out.")
     elif "likes" in p:
@@ -345,6 +380,12 @@ def _post_problems(p, label, narration, *, light, light_in=None, photo, platform
         if bad:
             out.append(f"{label}: the card font can't draw {' '.join(bad)} in its name; cut it "
                        "as an excerpt without them, joining the runs with \"…\".")
+    # The FALSE line and the "Translated from" line are drawn in DejaVu only.
+    for key, fnt in (("debunked_by", font(BOLD, FALSE_SIZE)), ("translated_from", font(REG, TRANS_SIZE))):
+        bad = missing_glyphs(p[key], fnt) if isinstance(p.get(key), str) else []
+        if bad:
+            out.append(f"{label}: the card font can't draw {' '.join(bad)} in its {key}; write it "
+                       "in Latin letters.")
     for key in ("avatar", "photo"):
         path = p.get(key)
         if path and not isinstance(path, str):
@@ -361,7 +402,8 @@ def _post_problems(p, label, narration, *, light, light_in=None, photo, platform
 def social_problems(s, in_hook, section):
     """Why a shot's 'social' (Facebook and Instagram posts) can't be drawn, as
     messages (validate adds the scene)."""
-    from reel_social import FORMS
+    from reel_render import NAME_TAG_SIZE
+    from reel_social import FORMS, missing_glyphs
     soc = s["social"]
     if not isinstance(soc, dict) or soc.get("form") not in FORMS:
         return [f"social must be an object with 'form', one of {', '.join(FORMS)}."]
@@ -405,10 +447,14 @@ def social_problems(s, in_hook, section):
         problems.extend(_post_problems(p, label, narr, **kw))
 
     def need_light(light, who):
+        """Whether light is a phrase the renderer can light; else the problem is added."""
         if not isinstance(light, str) or not light.strip():
             problems.append(f"{who} needs 'light': the phrase the narrator says as the posts show it.")
             return False
-        return True
+        bad = _phrase_problem(f"{who} light", light, light, "", "")    # only its own words checked
+        if bad:
+            problems.append(bad)
+        return not bad
 
     def said_cue(need, what):
         """The shot-level cue (comments, voices) when it is one phrase said in the
@@ -419,11 +465,12 @@ def social_problems(s, in_hook, section):
         elif not isinstance(cue, str):
             problems.append(f"{form} cue {cue!r} must be a string: the words the narrator says as the "
                             f"{what} show, as one phrase.")
-        elif not _run_in(cue, narr):
-            problems.append(f"{form} cue {cue!r} not found in the shot's narration; give the words "
-                            f"the narrator says as the {what} show.")
         else:
-            return cue
+            bad = _phrase_problem(f"{form} cue", cue, narr, "the shot's narration",
+                                  f"give the words the narrator says as the {what} show.")
+            if not bad:
+                return cue
+            problems.append(bad)
         return None
 
     # A shot-level 'light' and 'cue' are the voices' own.
@@ -479,13 +526,24 @@ def social_problems(s, in_hook, section):
                 if not isinstance(g.get("label"), str) or not g["label"].strip():
                     problems.append(f"camp group {g_i + 1} needs 'label': what that side said, e.g. "
                                     "SOME BLAMED SINGAPORE.")
+                else:
+                    bad = missing_glyphs(g["label"], font(BOLD, NAME_TAG_SIZE))
+                    if bad:
+                        problems.append(f"camp group {g_i + 1} label {g['label']!r}: the font can't draw "
+                                        f"{' '.join(bad)}; write the label without them.")
                 # The group's light times its posts; each post lights its own words.
-                if need_light(g.get("light"), f"camp group {g_i + 1}") and not _run_in(g["light"], narr):
-                    problems.append(f"camp group {g_i + 1} light {g['light']!r} not found in the shot's "
-                                    "narration; give the words the narrator says as the group's posts light.")
-                if "cue" in g and not _run_in(g["cue"], narr):
-                    problems.append(f"camp group {g_i + 1} cue {g['cue']!r} not found in the shot's "
-                                    "narration; give the words the narrator says as the group shows.")
+                if need_light(g.get("light"), f"camp group {g_i + 1}"):
+                    bad = _phrase_problem(f"camp group {g_i + 1} light", g["light"], narr,
+                                          "the shot's narration",
+                                          "give the words the narrator says as the group's posts light.")
+                    if bad:
+                        problems.append(bad)
+                if "cue" in g:
+                    bad = _phrase_problem(f"camp group {g_i + 1} cue", g["cue"], narr,
+                                          "the shot's narration",
+                                          "give the words the narrator says as the group shows.")
+                    if bad:
+                        problems.append(bad)
                 ps = g.get("posts")
                 if not isinstance(ps, list) or not 1 <= len(ps) <= 2:
                     problems.append(f"camp group {g_i + 1} takes 1 or 2 posts, got "
@@ -560,7 +618,7 @@ POINTER_PHOTO_MIN = 200      # px on the short side: smaller is a thumbnail, not
 
 def pointer_problems(p):
     """Why an end-card pointer can't be drawn, as messages (validate adds the
-    scene). The pointer is a link preview the build draws (SKILL.md, "End
+    scene). The pointer is a link preview the build draws (references/visual-spec.md, "End
     card"): "outlet", "title" (the article's headline, word for word), "url"
     and "date", and optionally "photo" (the article's own image), "keep" and
     "outlet_color" (the no-photo tile's colour, "#RRGGBB")."""
@@ -904,7 +962,7 @@ def validate(scenes, args, man=None):
         elif s.get("end_card") and s.get("pointer") is None:
             errors.append(f"scene {sid}: the end card has no 'pointer', so it would show no link "
                           "to the full story. Fill it with python3 scripts/fetch_preview.py "
-                          "<article url> (SKILL.md, \"End card\").")
+                          "<article url> (references/visual-spec.md, \"End card\").")
         elif not has_visual and not s.get("end_card") and not args.allow_plain:
             errors.append(f"scene {sid}: no image, clip, quote, versus, social, diagram, stat or timeline. Add one, or "
                           "pass --allow-plain and justify it in the delivery notes.")
@@ -933,7 +991,7 @@ def validate(scenes, args, man=None):
                               "drop the rest to the caption.")
             elif len(s["headline"].split()) < 3 and not s.get("quote"):
                 warnings.append(f"scene {sid}: headline {s['headline']!r} has under 3 words; check "
-                                "a viewer reading only it knows who did what (SKILL.md, Headlines).")
+                                "a viewer reading only it knows who did what (references/visual-spec.md, Headlines).")
         if s.get("card"):
             errors.append(RETIRED_CARD.format(sid=sid))
         if s.get("quote") is not None:
@@ -1021,7 +1079,7 @@ def validate(scenes, args, man=None):
                                         "someone's post (a reel, TikTok, Short, or a video the "
                                         "narration attributes to an account), show it whole as "
                                         "the post: scripts/make_composite.py with one tile "
-                                        "(SKILL.md, \"Real clips\"). Footage that only pictures "
+                                        "(references/visual-spec.md, \"Real clips\"). Footage that only pictures "
                                         "a place or event may fill the frame.")
                 if s.get("material") == "ai" and abs(cw / ch - W / H) > 0.05 and not s.get("keep"):
                     warnings.append(f"scene {sid}: AI clip is {cw}x{ch}, not 9:16; the build "
@@ -1055,10 +1113,10 @@ def validate(scenes, args, man=None):
                                         "names the sources.")
             if not s.get("end_card"):
                 errors.append(f"scene {sid}: summary panels go on the end card: put \"summary\" "
-                              "on the shot with \"end_card\": true (SKILL.md, \"End card\").")
+                              "on the shot with \"end_card\": true (references/visual-spec.md, \"End card\").")
         if s.get("map"):
             errors.append(f"scene {sid}: the build no longer draws maps. Generate the map with "
-                          "Muse (SKILL.md, \"Map\") and pass it as \"clip\" or \"image\" with "
+                          "Muse (references/visual-spec.md, \"Map\") and pass it as \"clip\" or \"image\" with "
                           "\"material\": \"ai\" and \"schematic\": true.")
         if s.get("schematic") and s.get("material") != "ai":
             errors.append(f"scene {sid}: 'schematic' marks an AI-generated map; set "
@@ -1150,7 +1208,7 @@ def validate(scenes, args, man=None):
             warnings.append(f"{len(blue)} shot(s) would sit on plain blue and read as slides "
                             f"({', '.join(blue[:4])}{'...' if len(blue) > 4 else ''}). Set a story "
                             f"background: \"background\": {{\"preset\": ...}}, one of "
-                            f"{sorted(PRESETS)} or \"custom\" (SKILL.md, \"Background\").")
+                            f"{sorted(PRESETS)} or \"custom\" (references/visual-spec.md, \"Background\").")
     return errors, warnings
 
 

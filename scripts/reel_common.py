@@ -35,7 +35,7 @@ EDGE = 8                     # keep boxes stay this far from the side edges
 BLUR_TINT = 0.6              # blurred fill: 60% reel blue over 40% blurred image
 FIT_BOTTOM = 1000            # lowest edge for drawn content (maps)
 
-# Captions (SKILL.md, "Captions"): burned in, word by word, upper middle.
+# Captions (references/visual-spec.md, "Captions"): burned in, word by word, upper middle.
 CAPTION_TOP = 300            # top of the first caption line (about a quarter down)
 CAPTION_SIZE = 38            # px; 44 overflowed the frame on long words
 CAPTION_MAX_W = 680          # lines wrap by measured width, centred in the 720 frame
@@ -48,7 +48,7 @@ CAPTION_SHADOW = 2           # soft drop shadow
 TAIL = 0.15                  # pause after each scene's narration (s)
 CREEP_SCALE = 0.02           # slow creep: at most 102% scale over a shot
 CREEP_UP_PX = 5              # drift-up creep speed (px per second)
-# Summary card and end card (SKILL.md, "End card"): the finished card must
+# Summary card and end card (references/visual-spec.md, "End card"): the finished card must
 # stay on screen long enough to read, or to screenshot. A panel that lands just
 # before the cut is never seen.
 SUMMARY_STAGGER = 0.35       # s between panels, at most...

@@ -204,7 +204,7 @@ Scene types:
   said, one size, each landing on its own word with its own hit. The one
   "source" names every figure's source.
 - Maps are not drawn here: generate one with Muse and pass it as "clip" or
-  "image" with "material": "ai" and "schematic": true (SKILL.md, "Map").
+  "image" with "material": "ai" and "schematic": true (references/visual-spec.md, "Map").
 - timeline: {"events": [{"time": "29 OCT 20:05", "text": "...",
   "source": "TRM LABS"}, ...]}. A vertical line with one dot per event,
   revealed one at a time. About 3 events fit per shot; use "shots" for more.
@@ -230,8 +230,8 @@ Scene types:
   never clip. An end card with panels keeps its captions; the pointer is
   drawn as the compact card (photo on the left).
 
-Rules enforced (the spec is SKILL.md; where this docstring disagrees, SKILL.md
-wins):
+Rules enforced (the spec is SKILL.md and references/visual-spec.md; where this
+docstring disagrees, the spec wins):
 - Motion: the disinformation tag, headlines over photos, source labels and caption
   words never move (a caption word changes colour, never place). Each shot's base layer creeps (push in to 102%, or "creep": "up"
   drifts 5px/s; "creep": "none" holds); flat graphics get faint animated
@@ -255,8 +255,9 @@ wins):
   "background", which moves on reel time and carries on across cuts; without
   one, the dry run warns. "wipe" on a shot opens it with a
   graphic wipe (a blue panel with yellow edges crossing the frame in 0.5s,
-  under the captions). Slide-ins and particle overlays from SKILL.md's
-  motion table are not generated here; make them as clips and pass them in.
+  under the captions). Slide-ins and particle overlays from the motion table
+  (references/visual-spec.md) are not generated here; make them as clips and
+  pass them in.
 - Stills zoom as far as their "keep" box allows: the keep box always stays
   whole, inside the frame and between the caption band and the bottom safe
   area (y=1030), even at the end of the creep. A small keep box (a logo, a face) fills the
@@ -655,10 +656,10 @@ class Build:
         layout_errors = self.statement_checks(plan, warnings)
         problems = []
         if hold_errors:
-            problems.append("Card too brief to read (SKILL.md, \"End card\"):\n  "
+            problems.append("Card too brief to read (references/visual-spec.md, \"End card\"):\n  "
                             + "\n  ".join(hold_errors))
         if layout_errors:
-            problems.append("Statement or social shot doesn't fit (SKILL.md, \"Statement shots\", \"Social shots\"):\n  "
+            problems.append("Statement or social shot doesn't fit (references/visual-spec.md, \"Statement shots\", \"Social shots\"):\n  "
                             + "\n  ".join(layout_errors))
         if problems:
             sys.exit("\n".join(problems))

@@ -1,5 +1,5 @@
 """The end card's pointer: a link preview of the referenced article, drawn by
-the build (SKILL.md, "End card"; references/end-card.md).
+the build (references/visual-spec.md, "End card"; references/end-card.md).
 
 Two forms. The full card (an end card without summary panels) has the
 article's photo across the top, then the domain, the title and the outlet
