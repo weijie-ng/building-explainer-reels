@@ -1,7 +1,7 @@
 {
   "title": "Sample reel (manifest shape)",
   "output": "sample_reel.mp4",
-  "max_duration": 65,
+  "max_duration": 120,
   "music_bed": true,
   "background": {
     "preset": "posts"
@@ -237,6 +237,102 @@
               0.1,
               0.9,
               0.9
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chatter",
+      "section": "chatter",
+      "narration": "So how did people take it? Under CNA's post, comments blamed Singapore. Some posts blamed Singapore, others blamed local rules.",
+      "material": "recreated",
+      "shots": [
+        {
+          "headline": "CNA COMMENTERS BLAME SINGAPORE",
+          "yellow_words": [
+            "BLAME"
+          ],
+          "social": {
+            "form": "comments",
+            "outlet_post": {
+              "platform": "facebook",
+              "name": "CNA",
+              "avatar": "chatter/cna.png",
+              "date": "21 Oct 2026",
+              "text": "Indonesian stocks slide after MSCI flags free-float concerns",
+              "photo": "chatter/cna_post.jpg",
+              "keep": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ],
+              "kind": "opinion"
+            },
+            "cue": "Under CNA's post",
+            "comments": [
+              {
+                "platform": "facebook",
+                "name": "Andi Wijaya",
+                "avatar": "chatter/andi.png",
+                "date": "21 Oct 2026",
+                "text": "This is Singapore's doing, as always.",
+                "light": "Singapore's",
+                "kind": "unchecked"
+              },
+              {
+                "platform": "facebook",
+                "name": "Maya Lestari",
+                "avatar": "chatter/maya.png",
+                "date": "21 Oct 2026",
+                "text": "Singapore wants our market weak.",
+                "light": "Singapore",
+                "kind": "opinion"
+              }
+            ]
+          }
+        },
+        {
+          "headline": "POSTERS SPLIT ON WHO TO BLAME",
+          "yellow_words": [
+            "SPLIT"
+          ],
+          "social": {
+            "form": "camps",
+            "groups": [
+              {
+                "label": "SOME BLAMED SINGAPORE",
+                "light": "blamed Singapore",
+                "cue": "Some posts",
+                "posts": [
+                  {
+                    "platform": "facebook",
+                    "name": "Dewi Anggraini",
+                    "avatar": "chatter/dewi.png",
+                    "date": "20 Oct 2026",
+                    "text": "Singapore is behind this crash.",
+                    "light": "Singapore",
+                    "kind": "opinion"
+                  }
+                ]
+              },
+              {
+                "label": "OTHERS BLAMED LOCAL RULES",
+                "light": "local rules",
+                "cue": "others blamed",
+                "posts": [
+                  {
+                    "platform": "facebook",
+                    "name": "Rizky Pratama",
+                    "avatar": "chatter/rizky.png",
+                    "date": "23 Oct 2026",
+                    "text": "Our own local rules did this.",
+                    "light": "local rules",
+                    "kind": "opinion"
+                  }
+                ]
+              }
             ]
           }
         }
