@@ -1,6 +1,6 @@
 # Story background
 
-Details for SKILL.md "Background": the presets, how to pick one, and the custom shape list.
+Details for `references/visual-spec.md`, "Background": the presets, how to pick one, and the custom shape list.
 
 ## What it is
 

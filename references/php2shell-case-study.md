@@ -1,6 +1,6 @@
 # Case study: PHP2Shell v1, a reel that passed every check and played as a slideshow
 
-PHP2Shell v1 (Nov 2026, 48.5s) is about a critical PHP flaw, the attacks on Palo Alto firewalls that followed, and a third, unpatched flaw. The independent verifier passed it in round 3 with no FAILs. The user's verdict was that it played as a slideshow and wasted chances to be exciting. Read this before planning shots. Each lesson below became a rule in SKILL.md and a check in the build (pace report) or the checklist.
+PHP2Shell v1 (Nov 2026, 48.5s) is about a critical PHP flaw, the attacks on Palo Alto firewalls that followed, and a third, unpatched flaw. The independent verifier passed it in round 3 with no FAILs. The user's verdict was that it played as a slideshow and wasted chances to be exciting. Read this before planning shots. Each lesson below became a rule in SKILL.md or `references/visual-spec.md` and a check in the build (pace report) or the checklist.
 
 ## What was on screen
 

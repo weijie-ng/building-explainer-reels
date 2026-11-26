@@ -26,7 +26,7 @@ Cautions:
 - **Photos.** Full-bleed photos alternate with insets (photos and clips in rounded rectangles); cut-out faces sit on maps.
 - **Maps and diagrams.** A semicircle diagram of member associations by confederation with a face at its centre, plus world and North America maps with face cutouts and a trophy icon. Numbers appear as on-screen text or inside headline cards, never as invented charts.
 - **Subtitles.** Burned in, 2–5 words, white bold monospace in a tight black box, near the middle of the lower third, changing phrase by phrase.
-  This skill does not copy this style. Its captions follow short-form social reels instead (SKILL.md, "Captions"): burned in without a box, at the upper middle, revealed word by word with the current word in yellow. Everything else in this section still applies.
+  This skill does not copy this style. Its captions follow short-form social reels instead (`references/visual-spec.md`, "Captions"): burned in without a box, at the upper middle, revealed word by word with the current word in yellow. Everything else in this section still applies.
 - **End card.** The long-form video's thumbnail with a cursor and "watch the full deep dive", then a near-black brand card with a subscribe button.
 
 ## How it moves

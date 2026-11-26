@@ -95,8 +95,8 @@ The other scripts:
 
 | Path | What it holds |
 |---|---|
-| `SKILL.md` | the skill: reporting structure, tone and sourcing, visual spec, workflow and verification gate |
-| `references/` | detail the agent reads at the step that needs it: the chatter sweep, asset gathering, AI video, the end card, the story background, diagrams and clips, the verification checklist, the reference format and two case studies |
+| `SKILL.md` | the skill: reporting structure, tone and sourcing, the editorial visual rules, workflow and verification gate |
+| `references/` | detail the agent reads at the step that needs it: the visual spec, the chatter sweep, asset gathering, AI video, the end card, the story background, diagrams and clips, the verification checklist, the reference format and two case studies |
 | `scripts/` | the build (`build_reel.py` and its `reel_*.py` modules) and the standalone checks above |
 | `assets/` | the Facebook and Instagram icons and the like thumb the social shots draw (`assets/icons/`) |
 | `examples/sample-manifest.json` | a manifest showing each kind of shot: clips, images, the four statement shots (a highlighted screenshot, a quote shot, claim vs denial, the denial on the chain), the diagram, a stat, social shots, the timeline and the end card |

@@ -1,6 +1,6 @@
 # Summary panels on the end card
 
-Details for the end card's summary panels. The end card itself (closing line, pointer link preview, disclosure line) is in SKILL.md ("End card").
+Details for the end card's summary panels. The end card itself (closing line, pointer link preview, disclosure line) is in `references/visual-spec.md` ("End card").
 
 **Summary panels on the end card.** The end card usually also restates what the reel established, so its last frame is a recap and then a next step: the figures the viewer just heard, readable at a glance or in a screenshot, then the article to read for the rest. Both go on one card. A separate summary shot before the end card splits the loop-back narration between two cards, and each is on screen too briefly to read.
 - **What goes on it.** `"summary": {"panels": [...]}` on the end-card shot. A panel is a figure (`value`, `label`, `source`), a distinction (`pair` of two halves, each `title` and `text`, such as what's confirmed and what isn't), or one of the charts below. Choose the figures the reel landed hardest (its stat shots, the concrete example), never new ones: a figure first met on the last card has no time to land. Every figure and wording comes from facts.md, at the source's strength.

@@ -1,6 +1,6 @@
 # Case study: the MSCI disinformation reel
 
-A worked example of the skill: the MSCI reel in its corrected form (48.5s, 720×1280, h264 + AAC 48 kHz stereo). Read it to see the rules applied to a real story, to reuse its settings, or to plan a similar reel. The rules themselves live in SKILL.md.
+A worked example of the skill: the MSCI reel in its corrected form (48.5s, 720×1280, h264 + AAC 48 kHz stereo). Read it to see the rules applied to a real story, to reuse its settings, or to plan a similar reel. The rules themselves live in SKILL.md and `references/visual-spec.md`.
 
 ## Contents
 - Files
@@ -18,7 +18,7 @@ A worked example of the skill: the MSCI reel in its corrected form (48.5s, 720×
 | Earlier builders with reusable steps | `~/workspace/v4_1_work/build_v4_1.py` (full build), `~/workspace/v4_1_work/make_map.py` (Natural Earth map), `~/workspace/v4_3_work/build_v4_3.py` and `fix_subs.py` (rebuilding single shots with their subtitles) |
 | Side-by-side composite of the template posts | First made by Muse with one-off ffmpeg stitching and PIL overlays (`quad_4_posts_side_by_side.mp4`); now `scripts/make_composite.py` |
 
-`scripts/build_reel.py` now covers the diagram, clip masking and image placement by keep box, so prefer it for new reels. Five things in this case study are superseded: the map is now AI-generated with Muse rather than drawn from Natural Earth (SKILL.md, "Map"), the black-box lower-third subtitles are now word-by-word captions at the upper middle (SKILL.md, "Captions"), the end card's pointer is now a link preview the build draws, not a screenshot of the article page (SKILL.md, "End card"), Lutfi's clip is now shown whole as his post (`make_composite.py` with one tile), not full frame under a header band (SKILL.md, "Real clips"), and the headline cards (rows 1.7–3.9, 20.9–24.2, 29.4–31.6, 44.2–46.4) are replaced by statement shots (SKILL.md, "Statement shots").
+`scripts/build_reel.py` now covers the diagram, clip masking and image placement by keep box, so prefer it for new reels. Five things in this case study are superseded: the map is now AI-generated with Muse rather than drawn from Natural Earth (`references/visual-spec.md`, "Map"), the black-box lower-third subtitles are now word-by-word captions at the upper middle (`references/visual-spec.md`, "Captions"), the end card's pointer is now a link preview the build draws, not a screenshot of the article page (`references/visual-spec.md`, "End card"), Lutfi's clip is now shown whole as his post (`make_composite.py` with one tile), not full frame under a header band (`references/visual-spec.md`, "Real clips"), and the headline cards (rows 1.7–3.9, 20.9–24.2, 29.4–31.6, 44.2–46.4) are replaced by statement shots (`references/visual-spec.md`, "Statement shots").
 
 ## Facts sheet
 
@@ -93,7 +93,7 @@ Settings worth reusing:
 
 Each row is a defect that reached a render of this reel, the rule that now prevents it, and how to catch it.
 
-| Defect | Rule (SKILL.md) | How to catch it |
+| Defect | Rule (SKILL.md or `references/visual-spec.md`) | How to catch it |
 |---|---|---|
 | Static slideshow: 44.6s of 54s frozen, 5–11s scenes | Shots 1–3s, never over 4s | Cut times, B5 |
 | A slow zoom on the whole frame made text swim | Captions, tags and labels never move; no zoom or pan on the composited frame | 8 fps per-shot strips, B8 |

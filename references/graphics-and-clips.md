@@ -1,6 +1,6 @@
 # Diagrams, posts and real-clip composites
 
-Details for three kinds of shot. The rules for what each is for stay in SKILL.md ("Diagram", "Real clips").
+Details for three kinds of shot. The rules for what each is for are in `references/visual-spec.md` ("Diagram", "Real clips").
 
 ## Diagram
 
@@ -18,7 +18,7 @@ The build plays the clip as the base layer, tinted toward the background blue, a
 2. On a PASS, use the clip as the shot's `clip` with `"material": "diagram"`, `"clip_end": <usable_end>`, and `clip_start` chosen so the event you need (the cross) lands on the narrated word; the shot holds the last faithful frame after `clip_end`. Look at the strip: an event must be what the narration says, at the place it says.
 3. On a FAIL, don't use it. Animate those moves in the build instead (the reveal and the ✗ on the narrated word), with an AI motion clip behind the diagram for movement.
 
-**Naming the denial on the ✗ (`deny`).** When a denial breaks a link of the chain (the rule is in SKILL.md, "Statement shots"), add `deny` to the ✗ shot of that link (`"stage": "X"`; the build refuses it on any other stage):
+**Naming the denial on the ✗ (`deny`).** When a denial breaks a link of the chain (the rule is in `references/visual-spec.md`, "Statement shots"), add `deny` to the ✗ shot of that link (`"stage": "X"`; the build refuses it on any other stage):
 - `quote`: the denial's own words, a short excerpt verbatim from facts.md (the build adds the quotation marks);
 - `who`: who said it;
 - `source`: the outlet and date that reported it;
@@ -51,7 +51,7 @@ Build it with `python3 scripts/make_composite.py spec.json --out post.mp4 --prev
 - **Logged.** Each account, post URL and date goes in the asset log.
 - **A label that describes the set.** Use one source label saying what the tiles are, plus the trace date (e.g. "TRACED EXAMPLES • 28 OCT 2026"). If the tiles aren't part of a figure in the reel, say so ("NOT CNA'S 68"). Never imply the tiles are the whole set or a sourced count.
 - **Room for the reel's text.** Leave the headline band and the caption band free of account names and other tile text the viewer must read.
-- **Burned-in text.** Mask the source clips' running captions (`clip_mask`) wherever they would collide with the reel's headline or captions. Static text (a logo, a title box) may stay unless it makes the reel's text hard to read (SKILL.md, "Real clips").
+- **Burned-in text.** Mask the source clips' running captions (`clip_mask`) wherever they would collide with the reel's headline or captions. Static text (a logo, a title box) may stay unless it makes the reel's text hard to read (`references/visual-spec.md`, "Real clips").
 - **Muted**, like any real clip.
 
 Build it with `python3 scripts/make_composite.py spec.json --out composite.mp4 --preview`:
