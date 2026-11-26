@@ -190,6 +190,7 @@ CUE_LEAD = 0.1                # s: a card on a cue starts rising this long befor
 VOICE_STEP = 0.22             # s: voice k >= 1 rises this long after voice k - 1, from the cue
 CAMP_STEP = 0.18              # s: a camp's chip k rises CAMP_STEP * (k + 1) after its name tag
 BAND_CLEAR = 8                # the cards end this far above KEEP_BOTTOM (room for their shadow)
+CARD_RADIUS = 22              # a card's corner radius
 
 NAME_GAP, ICON_GAP = 14, 12   # px: avatar to name, name to the platform icon
 NAME_MAX_LINES = 2
@@ -290,7 +291,7 @@ def _rounded(w, h, radius):
     return m.resize((w, h), Image.LANCZOS)
 
 
-def card_plate(w, h, radius=22):
+def card_plate(w, h, radius=CARD_RADIUS):
     """A white rounded card w x h with a soft shadow: (RGBA plate, pad), the
     card's face starting pad px in from the plate's top-left."""
     pad = 26
@@ -593,17 +594,26 @@ def _rises(sh, dur, times):
       cue not found) RISE_T before its first light word; never before 0;
     - a later voice: VOICE_STEP * (k - 1) after the shot's cue is said (RISE_T
       before the shared light without it);
-    - the comments: all at once, CUE_LEAD before the shot's cue is said
-      (RISE_T before the first comment's light without it), never before 0;
-      the outlet's card is in from the first frame (render_comments);
+    - the comments: all at once, only on the shot's cue, so never before the
+      narration names the post: CUE_LEAD before the cue is said in the shot
+      (never before 0); at 0.0 when it was said before the shot; at dur, past
+      the last frame, when it is said only after the shot ends, so they don't
+      show in it (social_end) and the next shot of a run raises them. Only
+      when the cue can't be timed (no word times lining up with the
+      narration): RISE_T before the first comment's light, never before 0.
+      The outlet's card is in from the first frame (render_comments);
     - a camp's chip k: CAMP_STEP * (k + 1) after its group starts (_camp_starts)."""
     soc = sh["social"]
     form = soc.get("form")
     posts = social_posts(sh)
     if form == "comments":
-        said = R.phrase_time(sh, soc.get("cue") or "", dur, None)
-        at = said - CUE_LEAD if said is not None else _first(times[0] if times else []) - RISE_T
-        return [max(at, 0.0)] * len(posts)
+        cue = soc.get("cue") or ""
+        if R._said_at(sh, [R._norm_word(w) for w in cue.split()], dur) is None:     # can't be timed
+            at = max(_first(times[0] if times else []) - RISE_T, 0.0)
+        else:
+            said = R.phrase_time(sh, cue, dur, None)            # None: said only after the shot ends
+            at = float(dur) if said is None else max(said - CUE_LEAD, 0.0)
+        return [at] * len(posts)
     if form == "camps":
         return [start + CAMP_STEP * (k + 1) for start, n in _camp_starts(sh, dur, times) for k in range(n)]
     if form == "voices":
@@ -862,7 +872,7 @@ def outlet_plate(o, L):
     col = OUTLET_W - 2 * OUTLET_PX
     plate, pad = card_plate(OUTLET_W, L["height"])
     pic = R.cover_on_keep(o["photo"], o.get("keep"), OUTLET_W, L["photo_h"]).convert("RGBA")
-    face = _rounded(OUTLET_W, L["height"], 22)             # card_plate's corners
+    face = _rounded(OUTLET_W, L["height"], CARD_RADIUS)    # the card's corners
     pic.putalpha(face.crop((0, L["photo_y"], OUTLET_W, L["photo_y"] + L["photo_h"])))
     plate.alpha_composite(pic, (pad, pad + L["photo_y"]))
     _draw_head(plate, o, OUTLET_HEAD, OUTLET_W, pad, pad)
@@ -887,7 +897,8 @@ def comments_layout(sh):
     half; otherwise they start at its middle. When the group doesn't fit the
     band, the picture gets shorter, down to POST_PHOTO_H[0]. dict with outlet
     (Part: the card, its avatar and picture as holes), comments ([Part] in
-    social_posts order), photo_box, photo_h, and the card's rows from its top
+    social_posts order; a chip over the picture has its whole box as its
+    hole), photo_box, photo_h, and the card's rows from its top
     text (lines), text_y, trans_y, false_y (None unless false), photo_y and
     height. Raises ValueError when a name, word or line doesn't fit, or with
     COMMENTS_FIT_ERROR."""
@@ -935,7 +946,12 @@ def comments_layout(sh):
                        [_avatar_box(OUTLET_HEAD, 40, y0), L["photo_box"]])
     y, parts = y0 + stack_top, []
     for k, (p, (lines, w, h)) in enumerate(zip(posts, chips)):
-        parts.append(_chip_part(p, lines, w, h, _voice_x(k, w), y))
+        part = _chip_part(p, lines, w, h, _voice_x(k, w), y)
+        # A chip starting above the picture's bottom lies over it, and the picture is a grain
+        # hole: the whole chip is one too, so no grain seam crosses its face.
+        if y < L["photo_box"][3]:
+            part = part._replace(boxes=[(part.x, y, part.x + w, y + h)])
+        parts.append(part)
         y += h + CHIP_GAP
     L["comments"] = parts[:n]
     return L
