@@ -222,7 +222,6 @@ SOCIAL_COUNTS = {"rumours": (2, 3, "2 or 3 posts"),
 # form: where its cues go instead of on the shot
 SOCIAL_CUE_WHERE = {"post": "a one-post card is in from the first frame and takes no cue",
                     "rumours": "give each later rumour its own 'cue'",
-                    "comments": "the comments rise in on their own and take no cue",
                     "camps": "give each group its own 'cue'"}
 
 
@@ -235,14 +234,35 @@ def _run_in(phrase, text):
     return bool(key) and any(words[k:k + len(key)] == key for k in range(len(words) - len(key) + 1))
 
 
-def _post_problems(p, label, narration, *, light, light_in=None, photo, platform=None, cue=False):
+def _named_before(name, cue, text):
+    """Whether the name's words appear in text in a row (the last may carry one
+    extra trailing "s", from a possessive), starting before the first run of
+    the cue's words. Words are normalised as _run_in does."""
+    from reel_render import _norm_word
+    norm = lambda t: [w for w in (_norm_word(w) for w in str(t).split()) if w]
+    key, ckey, words = norm(name), norm(cue), norm(text)
+    if not key or not ckey:
+        return False
+    first = next((k for k in range(len(words) - len(ckey) + 1) if words[k:k + len(ckey)] == ckey), None)
+    if first is None:
+        return False
+    for k in range(first):
+        run = words[k:k + len(key)]
+        if len(run) == len(key) and run[:-1] == key[:-1] and run[-1] in (key[-1], key[-1] + "s"):
+            return True
+    return False
+
+
+def _post_problems(p, label, narration, *, light, light_in=None, photo, platform=None, cue=False,
+                   likes=False):
     """Why one social post can't be drawn. light: "post" (the post's own
     'light' is required), "none" (the outlet's post: it lights nothing) or
     "text" (a voice: it marks none; light_in, the voices' shared light, is
     checked against its text). photo: "one-post" (the one-post card:
     Instagram needs it), "outlet" (needs it; 'kind' is optional, as the
     outlet's own report is untagged) or "none". cue: whether the post may
-    take a 'cue' (a later rumour)."""
+    take a 'cue' (a later rumour). likes: whether the post may carry 'likes'
+    (a camp post)."""
     from reel_social import PLATFORMS, KINDS, DATE_RE, missing_glyphs
     if not isinstance(p, dict):
         return [f"{label} must be an object: platform, name, avatar, date, text, kind."]
@@ -282,6 +302,13 @@ def _post_problems(p, label, narration, *, light, light_in=None, photo, platform
     elif "cue" in p and not _run_in(p["cue"], narration):
         out.append(f"{label}: cue {p['cue']!r} not found in the shot's narration; give the words "
                    "the narrator says as this post shows.")
+    if "likes" in p and not likes:
+        out.append(f"{label}: 'likes' shows only on a camp post; take it out.")
+    elif "likes" in p:
+        v = p["likes"]
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            out.append(f"{label}: likes {v!r} must be a whole number of 0 or more, as the platform "
+                       "showed it.")
     if p.get("photo") and photo == "none":
         out.append(f"{label}: only a one-post card or the outlet's post shows a photo; take "
                    "'photo' out.")
@@ -385,8 +412,9 @@ def social_problems(s, in_hook, section):
     if form != "voices" and "light" in soc:
         problems.append(f"{form}: a shot-level 'light' is used only by voices (the words every voice "
                         "shares); here each post marks its own. Take it out.")
-    if form != "voices" and "cue" in soc:
-        problems.append(f"{form}: a shot-level 'cue' is used only by voices; {SOCIAL_CUE_WHERE[form]}. "
+    if form not in ("voices", "comments") and "cue" in soc:
+        problems.append(f"{form}: a shot-level 'cue' is used only by voices and comments; "
+                        f"{SOCIAL_CUE_WHERE[form]}. "
                         "Take it out.")
     if form == "post":
         p = sub("post", "the one post")
@@ -401,6 +429,20 @@ def social_problems(s, in_hook, section):
         if o is not None:
             plat = o.get("platform") if isinstance(o, dict) else None
             check(o, 0, label="social outlet post", light="none", photo="outlet")
+        cue = soc.get("cue")
+        if not cue:
+            problems.append("comments needs 'cue': the words the narrator says as the comments show, "
+                            "after naming the outlet's post (\"Under CNA's post on the slide, "
+                            "commenters blamed Singapore\": cue \"commenters blamed\").")
+        elif not _run_in(cue, narr):
+            problems.append(f"comments cue {cue!r} not found in the shot's narration; give the words "
+                            "the narrator says as the comments show.")
+        else:
+            name = o.get("name") if isinstance(o, dict) else None
+            if name and not _named_before(name, cue, narr):
+                problems.append(f"comments: the narration must name the outlet's post ({name!r}) "
+                                f"before the cue {cue!r}; introduce the post first "
+                                f"(\"Under {name}'s post on <what it reported>, ...\"), then say the cue.")
         for k, p in enumerate(post_list("comments")):
             check(p, k, light="post", photo="none", platform=plat)
     elif form == "voices":
@@ -418,6 +460,7 @@ def social_problems(s, in_hook, section):
             problems.append(f"camps take 2 groups, got {len(gs) if isinstance(gs, list) else gs!r}.")
         elif gs is not None:
             k = 0
+            has_likes = []
             for g_i, g in enumerate(gs):
                 if not isinstance(g, dict):
                     problems.append(f"camp group {g_i + 1} must be an object: label, posts, light.")
@@ -438,8 +481,12 @@ def social_problems(s, in_hook, section):
                                     f"{len(ps) if isinstance(ps, list) else ps!r}.")
                     continue
                 for p in ps:
-                    check(p, k, light="post", photo="none")
+                    check(p, k, light="post", photo="none", likes=True)
+                    has_likes.append(isinstance(p, dict) and "likes" in p)
                     k += 1
+            if any(has_likes) and not all(has_likes):
+                problems.append("camps: give 'likes' to every post or to none, so a post without a "
+                                "count doesn't read as unliked.")
     return problems
 
 

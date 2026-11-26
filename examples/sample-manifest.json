@@ -245,17 +245,18 @@
     {
       "id": "chatter",
       "section": "chatter",
-      "narration": "So how did people take it? Under CNA's post, comments blamed Singapore. Some posts blamed Singapore, others blamed local rules.",
+      "narration": "So how did people take it? Under CNA's post on the slide, commenters blamed Singapore. Some posts blamed Singapore, others blamed local rules.",
       "material": "recreated",
       "shots": [
         {
-          "weight": 1.2,
+          "weight": 1.5,
           "headline": "CNA COMMENTERS BLAME SINGAPORE",
           "yellow_words": [
             "BLAME"
           ],
           "social": {
             "form": "comments",
+            "cue": "commenters blamed",
             "outlet_post": {
               "platform": "facebook",
               "name": "CNA",

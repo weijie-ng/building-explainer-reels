@@ -159,13 +159,15 @@ Scene types:
   visual per shot). Forms: post: "post": {...}; rumours: "posts": [2-3] (each
   after the first may have a "cue": the words said as its card rises);
   comments: "outlet_post": {...} (with "photo"; no "light"; "kind" only when
-  the outlet's post itself carries a false or unchecked claim) and
-  "comments": [2-3]; voices: "light" (shared words, lit in every post; the
+  the outlet's post itself carries a false or unchecked claim), "cue"
+  (required: the words said as the comments rise, after the narration names
+  the outlet's post) and "comments": [2-3]; voices: "light" (shared words, lit in every post; the
   posts mark none), "cue" (required) and "posts": [3-5]; camps: "groups": [2 x
   {"label", "light", "cue"?, "posts": [1-2]}], where each post marks its own
   "light" words and all of a group's lit words light together when the
-  narration says the group's "light". Only voices take a shot-level "light"
-  or "cue". A post: "platform" (facebook | instagram), "name", "avatar"
+  narration says the group's "light"; a camp post may carry "likes" (its like
+  count as read, shown on its chip, never said). Only voices take a shot-level
+  "light"; only voices and comments take a "cue". A post: "platform" (facebook | instagram), "name", "avatar"
   (profile picture file), "date" ("22 Oct 2026"), "text" (the exact words, an
   excerpt with "...", or the translation), "light" (its words to light; not in
   voices or the outlet's post), "kind" (opinion | false | unchecked), and
@@ -175,7 +177,7 @@ Scene types:
   is refused. The build adds the tag from the kinds (DISINFORMATION POST when
   any post, the outlet's included, is false or unchecked; take out the
   shot-level "disinformation"), the label on voices and camps (platforms and
-  date range), the FALSE line on a false post, and no counts (likes, shares).
+  date range), the FALSE line on a false post, and no other counts.
 - diagram: {"nodes": [...], "stage": int | "X", "reveal": true,
   "cross_after": 1, "deny": {"quote", "who", "source", "word"},
   "motion_clip": "chain_motion.mp4", "clip_start": 0}.
