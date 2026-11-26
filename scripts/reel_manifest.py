@@ -219,6 +219,11 @@ SOCIAL_FIELDS = ("platform", "name", "avatar", "date", "text", "kind")
 SOCIAL_COUNTS = {"rumours": (2, 3, "2 or 3 posts"),
                  "comments": (2, 3, "2 or 3 comments"),
                  "voices": (3, 5, "3 to 5 posts")}
+# form: where its cues go instead of on the shot
+SOCIAL_CUE_WHERE = {"post": "a one-post card is in from the first frame and takes no cue",
+                    "rumours": "give each later rumour its own 'cue'",
+                    "comments": "the comments rise in on their own and take no cue",
+                    "camps": "give each group its own 'cue'"}
 
 
 def _run_in(phrase, text):
@@ -230,16 +235,20 @@ def _run_in(phrase, text):
     return bool(key) and any(words[k:k + len(key)] == key for k in range(len(words) - len(key) + 1))
 
 
-def _post_problems(p, label, narration, *, light, light_in=None, photo, platform=None):
+def _post_problems(p, label, narration, *, light, light_in=None, photo, platform=None, cue=False):
     """Why one social post can't be drawn. light: "post" (the post's own
-    'light' is required), "none" (not required) or "text" (checked by the
-    caller against light_in, the voices' shared light). photo: "one-post"
-    (the one-post card: Instagram needs it), "outlet" (needs it) or "none"."""
+    'light' is required), "none" (the outlet's post: it lights nothing) or
+    "text" (a voice: it marks none; light_in, the voices' shared light, is
+    checked against its text). photo: "one-post" (the one-post card:
+    Instagram needs it), "outlet" (needs it; 'kind' is optional, as the
+    outlet's own report is untagged) or "none". cue: whether the post may
+    take a 'cue' (a later rumour)."""
     from reel_social import PLATFORMS, KINDS, DATE_RE, missing_glyphs
     if not isinstance(p, dict):
         return [f"{label} must be an object: platform, name, avatar, date, text, kind."]
     out = []
-    need = SOCIAL_FIELDS + (("light",) if light == "post" else ())
+    need = tuple(k for k in SOCIAL_FIELDS if k != "kind" or photo != "outlet")
+    need += ("light",) if light == "post" else ()
     missing = [k for k in need if not p.get(k)]
     if missing:
         out.append(f"{label} needs {', '.join(missing)}.")
@@ -257,21 +266,32 @@ def _post_problems(p, label, narration, *, light, light_in=None, photo, platform
     if p.get("date") and not (isinstance(p["date"], str) and DATE_RE.match(p["date"])):
         out.append(f"{label}: date {p['date']!r} must be as posted, written like 22 Oct 2026.")
     text, name = str(p.get("text") or ""), str(p.get("name") or "")
-    phrase = light_in if light == "text" else p.get("light")
+    if light == "none" and "light" in p:
+        out.append(f"{label}: the outlet's post lights no words (only its comments do); take "
+                   "'light' out.")
+    elif light == "text" and "light" in p:
+        out.append(f"{label}: a voice lights the shot's shared 'light', not its own; take its "
+                   "'light' out.")
+    phrase = light_in if light == "text" else p.get("light") if light == "post" else None
     if phrase and text and not _run_in(phrase, text):
         out.append(f"{label}: light {phrase!r} not found in its text; light only the post's "
                    "own words.")
-    if "cue" in p and not _run_in(p["cue"], narration):
+    if "cue" in p and not cue:
+        out.append(f"{label}: a post's 'cue' is used only on a later rumour, to time its card; "
+                   "take it out (a voices shot and a camp group take their own 'cue').")
+    elif "cue" in p and not _run_in(p["cue"], narration):
         out.append(f"{label}: cue {p['cue']!r} not found in the shot's narration; give the words "
                    "the narrator says as this post shows.")
     if p.get("photo") and photo == "none":
         out.append(f"{label}: only a one-post card or the outlet's post shows a photo; take "
                    "'photo' out.")
+    elif "keep" in p and not p.get("photo"):
+        out.append(f"{label}: 'keep' crops the post's photo, and it has none; take 'keep' out.")
     if photo == "outlet" and not p.get("photo"):
         out.append(f"{label} needs a photo: the outlet's post shows its picture.")
     if photo == "one-post" and p.get("platform") == "instagram" and not p.get("photo"):
         out.append(f"{label} needs a photo: an Instagram post is its picture.")
-    bad_keep = keep_error(p["keep"], f"{label} 'keep'") if "keep" in p else None
+    bad_keep = keep_error(p["keep"], f"{label} 'keep'") if "keep" in p and p.get("photo") else None
     if bad_keep:
         out.append(bad_keep)
     if photo == "one-post" and p.get("platform") in SOCIAL_MAX_WORDS:
@@ -361,13 +381,20 @@ def social_problems(s, in_hook, section):
             return False
         return True
 
+    # A shot-level 'light' and 'cue' are the voices' own.
+    if form != "voices" and "light" in soc:
+        problems.append(f"{form}: a shot-level 'light' is used only by voices (the words every voice "
+                        "shares); here each post marks its own. Take it out.")
+    if form != "voices" and "cue" in soc:
+        problems.append(f"{form}: a shot-level 'cue' is used only by voices; {SOCIAL_CUE_WHERE[form]}. "
+                        "Take it out.")
     if form == "post":
         p = sub("post", "the one post")
         if p is not None:
             check(p, 0, light="post", photo="one-post")
     elif form == "rumours":
         for k, p in enumerate(post_list("posts")):
-            check(p, k, light="post", photo="none")
+            check(p, k, light="post", photo="none", cue=k > 0)
     elif form == "comments":
         o = sub("outlet_post", "the outlet's post the comments sit under")
         plat = None
@@ -418,26 +445,54 @@ def social_problems(s, in_hook, section):
 
 def chatter_wording(scenes):
     """Warnings for the chatter section's wording: it never measures the
-    chatter, so its narration and headlines carry no figure, "most" or
-    "majority" (a figure in a post's own words or a date is the exception)."""
+    chatter, so its narration, headlines and camp labels carry no figure,
+    "most", "mostly" or "majority" (a figure in a post's own words or a date
+    is the exception)."""
     warnings = []
-    pat = re.compile(r"\d[\d,.]*\d|\d|\b(?:most|majority)\b", re.I)
+    pat = re.compile(r"\d[\d,.]*\d|\d|\b(?:most|mostly|majority)\b", re.I)
     for i, (scene, section) in enumerate(zip(scenes, beat_sections(scenes))):
         if section != CHATTER:
             continue
         beat = scene.get("id", f"#{i}")
-        heads = []
+        said = [("narration", scene.get("narration"))]
         for s in expand_shots(scene):
-            if s.get("headline") and s["headline"] not in heads:
-                heads.append(s["headline"])
-        for what, text in [("narration", scene.get("narration"))] + [("headline", h) for h in heads]:
+            soc = s.get("social") if isinstance(s.get("social"), dict) else {}
+            groups = soc.get("groups") if soc.get("form") == "camps" else None
+            labels = [g.get("label") for g in groups if isinstance(g, dict)] \
+                if isinstance(groups, list) else []
+            for item in [("headline", s.get("headline"))] + [("camp label", lab) for lab in labels]:
+                if item[1] and item not in said:
+                    said.append(item)
+        for what, text in said:
             found = list(dict.fromkeys(m.group(0) for m in pat.finditer(str(text or ""))))
             if found:
                 warnings.append(f"beat {beat}: the {what} says {', '.join(repr(w) for w in found)}. "
                                 "The chatter section never measures the chatter: no figures, "
-                                "\"most\" or \"majority\", except a figure in a post's own words or a "
-                                "date. Say what was posted, not how much.")
+                                "\"most\", \"mostly\" or \"majority\", except a figure in a post's own "
+                                "words or a date. Say what was posted, not how much.")
     return warnings
+
+
+def social_light_warnings(s):
+    """Warnings for a social shot's lit words that its narration never says:
+    they light at a fixed pace, not on the voice. Each post's own light, or a
+    voices shot's shared one; a camp group's light is checked in
+    social_problems. A light not in its post's text is left to that error."""
+    from reel_social import social_posts
+    soc = s.get("social")
+    if not isinstance(soc, dict) or soc.get("form") not in ("post", "rumours", "comments", "voices"):
+        return []
+    narr = str(s.get("narration") or "")
+    if soc["form"] == "voices":
+        light = soc.get("light")
+        lights = [("voices", light)] if isinstance(light, str) and light.strip() and \
+            all(_run_in(light, p.get("text") or "") for p in social_posts(s)) else []
+    else:
+        lights = [(f"social post {p.get('name')!r}", p["light"]) for p in social_posts(s)
+                  if isinstance(p.get("light"), str) and _run_in(p["light"], p.get("text") or "")]
+    return [f"{who}: light {light!r} isn't said in the shot's narration, so its words light at a "
+            "fixed pace, not on the voice; light the words the narration quotes."
+            for who, light in lights if not _run_in(light, narr)]
 
 
 RETIRED_POINTER_KEYS = ("image", "captured", "headline", "no_screenshot")
@@ -829,6 +884,7 @@ def validate(scenes, args, man=None):
             errors += [f"scene {sid}: {e}" for e in versus_problems(s, i in hook)]
         if s.get("social") is not None:
             errors += [f"scene {sid}: {e}" for e in social_problems(s, i in hook, sections[i])]
+            warnings += [f"scene {sid}: {w}" for w in social_light_warnings(s)]
         if s.get("diagram") and not s["diagram"].get("nodes"):
             errors.append(f"scene {sid}: diagram needs 'nodes'.")
         deny = (s.get("diagram") or {}).get("deny")
@@ -971,7 +1027,7 @@ def validate(scenes, args, man=None):
         if isinstance(s.get("social"), dict):
             outlet = s["social"].get("outlet_post")
             for p in social_posts(s) + ([outlet] if isinstance(outlet, dict) else []):
-                if p.get("kind") in ("false", "unchecked")                         and isinstance(p.get("photo"), str):
+                if p.get("kind") in ("false", "unchecked") and isinstance(p.get("photo"), str):
                     false_files.add(same_file(p["photo"]))
     # A claim shown as disinformation in one shot is the same false material in
     # a claim vs denial: it carries its tag there too.
@@ -1069,7 +1125,8 @@ def load_manifest(path):
     from reel_social import social_posts
 
     def resolve(d, key):
-        if isinstance(d, dict) and isinstance(d.get(key), str) and d[key]                 and not os.path.isabs(d[key]):
+        if isinstance(d, dict) and isinstance(d.get(key), str) and d[key] \
+                and not os.path.isabs(d[key]):
             d[key] = os.path.join(base_dir, d[key])
 
     for s in [x for sc in scenes for x in [sc] + sc.get("shots", [])]:

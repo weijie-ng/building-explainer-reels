@@ -157,21 +157,25 @@ Scene types:
   Facebook and Instagram posts recreated from the saved record (material
   "recreated"; only in beats whose section is "chatter"; never in the hook; one
   visual per shot). Forms: post: "post": {...}; rumours: "posts": [2-3] (each
-  may have a "cue"); comments: "outlet_post": {...} (with "photo") and
-  "comments": [2-3]; voices: "light" (shared words, lit in every post), "cue"
-  (required) and "posts": [3-5]; camps: "groups": [2 x {"label", "light",
-  "cue"?, "posts": [1-2]}], where each post marks its own "light" words and all
-  of a group's lit words light together when the narration says the group's
-  "light". A post: "platform" (facebook | instagram), "name", "avatar" (profile
-  picture file), "date" ("22 Oct 2026"), "text" (the exact words, an excerpt
-  with "...", or the translation), "light" (its words to light; not in
-  voices), "kind" (opinion | false | unchecked), and optionally "debunked_by"
-  (required on, and only on, a false post), "translated_from", "photo" + "keep"
-  (the one-post card and the outlet's post only; an Instagram one-post card
-  needs a photo), "cue". The build adds the tag from the kinds (DISINFORMATION
-  POST when any post is false or unchecked; take out the shot-level
-  "disinformation"), the label on voices and camps (platforms and date range),
-  the FALSE line on a false post, and no counts (likes, shares).
+  after the first may have a "cue": the words said as its card rises);
+  comments: "outlet_post": {...} (with "photo"; no "light"; "kind" only when
+  the outlet's post itself carries a false or unchecked claim) and
+  "comments": [2-3]; voices: "light" (shared words, lit in every post; the
+  posts mark none), "cue" (required) and "posts": [3-5]; camps: "groups": [2 x
+  {"label", "light", "cue"?, "posts": [1-2]}], where each post marks its own
+  "light" words and all of a group's lit words light together when the
+  narration says the group's "light". Only voices take a shot-level "light"
+  or "cue". A post: "platform" (facebook | instagram), "name", "avatar"
+  (profile picture file), "date" ("22 Oct 2026"), "text" (the exact words, an
+  excerpt with "...", or the translation), "light" (its words to light; not in
+  voices or the outlet's post), "kind" (opinion | false | unchecked), and
+  optionally "debunked_by" (required on, and only on, a false post),
+  "translated_from", "photo" + "keep" (the one-post card and the outlet's post
+  only; an Instagram one-post card needs a photo). A field a form doesn't use
+  is refused. The build adds the tag from the kinds (DISINFORMATION POST when
+  any post, the outlet's included, is false or unchecked; take out the
+  shot-level "disinformation"), the label on voices and camps (platforms and
+  date range), the FALSE line on a false post, and no counts (likes, shares).
 - diagram: {"nodes": [...], "stage": int | "X", "reveal": true,
   "cross_after": 1, "deny": {"quote", "who", "source", "word"},
   "motion_clip": "chain_motion.mp4", "clip_start": 0}.
@@ -336,7 +340,7 @@ from reel_render import (render_shot, source_label, diagram_plate, header_bottom
                          apply_wipe, stat_times, summary_hold, card_rows,
                          captioned, quote_layout, versus_layout, deny_callout,
                          versus_payoff, deny_payoff)
-from reel_social import social_fit, social_files  # noqa: E402
+from reel_social import social_fit, social_files, social_tagged  # noqa: E402
 from reel_pace import pace_report, print_table, shot_kind, coverage  # noqa: E402
 from reel_continuity import Continuity  # noqa: E402
 from reel_background import uses_background  # noqa: E402
@@ -386,6 +390,20 @@ def shot_assets(sh):
     if sh.get("social"):
         assets += social_files(sh)
     return [a for a in assets if a]
+
+
+def header_fix(sh):
+    """What shortens a shot's header stack enough to keep the captions at
+    CAPTION_TOP, by what it holds. Under a tag and a source label, only a
+    one-line headline at the two-line size fits: a headline short enough for
+    the large size is set larger and runs past."""
+    tagged = bool(sh.get("disinformation")) or (bool(sh.get("social")) and social_tagged(sh))
+    if tagged and source_label(sh):
+        return ("under a tag and a source label, only a headline that fits one line at the "
+                "smaller size (one a little too long for the large size), or none")
+    if tagged:
+        return "under a tag, a one-line headline"
+    return "a one-line headline, or a shorter source label"
 
 
 class Build:
@@ -564,9 +582,10 @@ class Build:
             top = max([CAPTION_TOP] + [h + CAPTION_GAP for h in heads])
             self.caption_tops[b["i"]] = top
             if top > CAPTION_TOP:
+                tall = max((sh for sh in shots if captioned(sh)), key=header_bottom)
                 warnings.append(f"beat {s.get('id')}: the header stack runs to y={top - CAPTION_GAP}, "
-                                f"so captions sit at y={top} instead of {CAPTION_TOP}; a one-line "
-                                "headline keeps them in place.")
+                                f"so captions sit at y={top} instead of {CAPTION_TOP} for the whole "
+                                f"beat. A shorter stack keeps them in place: {header_fix(tall)}.")
             for j, sh in enumerate(shots):
                 shot_dur = (bounds[j + 1] - bounds[j]) / FPS
                 sh["_scene_dur"], sh["_shot_start"] = min(b["speak"], b["dur"]), bounds[j] / FPS
