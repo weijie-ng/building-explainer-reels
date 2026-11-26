@@ -118,7 +118,7 @@ Inspect the images themselves; do not infer them from the commands' output.
   - lit words that aren't the post's own;
   - a platform other than Facebook or Instagram, or a platform icon recoloured, redrawn or used for another platform;
   - any count on a card (likes, comments, shares, views);
-  - a figure, "most" or "majority" in the section's narration or headlines, other than a figure in a post's own words or a date; "many" for a narrative other than the one the most rows carry;
+  - a figure, "most", "mostly" or "majority" in the section's narration, headlines or camp labels, other than a figure in a post's own words or a date; "many" for a narrative other than the one the most rows carry;
   - a claim from the posts narrated without attribution, or an unchecked rumour stated as fact;
   - a post whose `kind` doesn't match its row, such as a post repeating a claim facts.md marks false or unchecked entered as an opinion, so its shot goes untagged;
   - a debunked rumour whose falseness isn't said in its beat, or whose FALSE line doesn't name facts.md's debunker;
